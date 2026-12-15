@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>סטודיו בידינו לספר</title>
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+  body { background: var(--sky); }
+  .stage { max-width: 640px; margin: 0 auto; padding: 26px 14px 40px; position: relative; }
+  .hero { text-align: center; }
+  .hero .logo { width: min(330px, 78%); margin: 0 auto 6px; }
+  .hero h1 { font-family: var(--font-cond); font-weight: 900; font-size: 40px; color: var(--pink); line-height: 1.02; margin: 6px 0 10px; }
+  .hero p { color: var(--purple); font-weight: 500; }
+  .mini { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .mini img { height: 62px; }
+  .mini .count { margin-inline-start: auto; font-weight: 700; color: var(--purple); background: #fff; border-radius: 999px; padding: 4px 16px; }
+  .dots { display: flex; gap: 6px; margin: 0 0 14px; }
+  .dots i { flex: 1; height: 9px; border-radius: 6px; background: rgba(255,255,255,.6); }
+  .dots i.on { background: var(--lime); } .dots i.now { background: var(--pink); }
+  .q { background: var(--turq); color: #fff; border-radius: var(--radius); padding: 14px 18px; font-size: 26px; font-weight: 700; text-align: center; }
+  .tip { text-align: center; color: var(--purple); font-size: 16px; margin: 8px 0 12px; }
+  .pic { margin-top: 14px; }
+  .pic-box { margin: 12px auto 0; width: 210px; aspect-ratio: 9/16; border-radius: 18px; background: var(--sky-light); border: 3px dashed #9fd3e0; display: grid; place-items: center; overflow: hidden; color: #5d5690; text-align: center; font-size: 16px; padding: 8px; position: relative; }
+  .pic-box.has { border-style: solid; border-color: var(--lime); padding: 0; background: #fff; }
+  .pic-box img, .pic-box canvas { width: 100%; height: 100%; object-fit: contain; }
+  .spin { width: 46px; height: 46px; border: 6px solid #cdeaf2; border-top-color: var(--pink); border-radius: 50%; animation: sp 1s linear infinite; margin: 0 auto 8px; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  .rec { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+  .rec audio { height: 40px; max-width: 220px; }
+  .rec .live { color: var(--pink); font-weight: 700; }
+  .nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 18px; }
+  .tunes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tune { border: 3px solid #bfe3ec; border-radius: 18px; background: #fff; padding: 14px 10px; text-align: center; font-weight: 700; color: var(--purple); cursor: pointer; }
+  .tune.on { border-color: var(--lime-dark); background: #f3f8d6; }
+  .tune small { display: block; font-weight: 400; color: #5d5690; }
+  .screen { width: min(300px, 76%); aspect-ratio: 9/16; margin: 0 auto; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: 0 8px 0 rgba(7,120,150,.22); }
+  .screen canvas, .screen video { width: 100%; height: 100%; display: block; }
+  .bar { height: 16px; border-radius: 10px; background: #fff; overflow: hidden; margin: 14px 0 6px; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--pink); }
+  .err { color: #b7124a; font-weight: 700; text-align: center; margin-top: 8px; }
+  h2.sec { color: var(--purple); font-size: 22px; margin-bottom: 4px; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <span class="bh">ב"ה</span>
+  <div id="view"></div>
+</div>
+
+<script src="../assets/config.js"></script>
+<script src="music.js"></script>
+<script src="video.js"></script>
+<script>
+const B = window.BIDINU, view = document.getElementById('view');
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// השאלות – מילה במילה מנספח ה'
+const QUESTIONS = {
+  gd: ['מי המנהיג שלך?', 'בהתחלה... מה היה לפני שהמנהיג עשה משהו?', 'פתאום... מה המנהיג החליט לעשות?', 'אבל... מה היה קשה?', 'מי עזר לו?', 'לבסוף... איך זה נגמר?', 'מה המשפט שלו שהכי נגע בך?', 'מה למדתי ממנו?'],
+  hv: ['משפט פתיחה שתופס: "הכירו את…"', 'מי המנהיג, ואיך היית מתאר אותו - מבחוץ ומבפנים?', 'מה היה הרגע שבו הוא בחר לקחת אחריות?', 'מה היה הקושי, ומה עזר לו להמשיך?', 'הציטוט החזק מהריאיון', 'מה אני חושב על מה שהוא עשה, ולמה?', 'מה בידיים שלי לעשות בעקבות הסיפור?']
+};
+const MAX_GEN = 3;      // כמה תמונות אפשר ליצור לכל שאלה
+const MAX_REC = 40;     // שניות הקלטה לכל תמונה
+
+const S = { first: '', last: '', grade: '', school: '', items: [], music: 'happy', step: 'open' };
+const track = () => (S.grade === "ג'" || S.grade === "ד'") ? 'gd' : 'hv';
+const qs = () => QUESTIONS[track()];
+function ensureItems() { const n = qs().length; while (S.items.length < n) S.items.push({ a: '', img: null, gen: 0, narr: null, narrUrl: '' }); S.items.length = n; }
+
+// הטקסט נשמר רק במכשיר הזה, כדי שלא ילך לאיבוד אם הדף נסגר
+function remember() { try { localStorage.setItem('bidinu-studio', JSON.stringify({ first: S.first, last: S.last, grade: S.grade, school: S.school, music: S.music, a: S.items.map(i => i.a) })); } catch { } }
+(function recall() { try { const d = JSON.parse(localStorage.getItem('bidinu-studio') || 'null'); if (!d) return; Object.assign(S, { first: d.first || '', last: d.last || '', grade: d.grade || '', school: d.school || '', music: d.music || 'happy' }); if (S.grade) { ensureItems(); (d.a || []).forEach((a, i) => { if (S.items[i]) S.items[i].a = a; }); } } catch { } })();
+
+/* ---------- מסך הפתיחה ---------- */
+function openScreen() {
+  S.step = 'open';
+  view.innerHTML = `
+    <div class="hero">
+      <img class="logo" src="../assets/img/logo.png" alt="בידינו לספר - מנהיגים יוצאים לאור">
+      <h1>ועכשיו הופכים את הסיפור לסרטון! 🎬</h1>
+      <p>ב"סטודיו בידינו לספר" הסיפורים המרתקים הופכים לסרטוני אנימציה מרהיבים - בטלפון או במחשב, בלי הרשמה, והסרטון נשמר אצלכם.</p>
+    </div>
+    <div class="spacer"></div>
+    <div class="card">
+      <h2 class="sec">פרטים לפתיח הסרטון</h2>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <label class="field">שם פרטי<input class="input" id="first" value="${esc(S.first)}" autocomplete="off"></label>
+        <label class="field">שם משפחה<input class="input" id="last" value="${esc(S.last)}" autocomplete="off"></label>
+      </div>
+      <div class="field" style="font-weight:700;color:var(--purple);margin-bottom:14px">כיתה
+        <div class="chips" id="grades">${B.grades.map(g => `<button type="button" class="chip${S.grade === g ? ' on' : ''}" data-g="${g}">${g}</button>`).join('')}</div>
+      </div>
+      <label class="field">סניף ${B.schoolField('school')}</label>
+      <div class="err hidden" id="err"></div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn pink" id="go" type="button">בואו נתחיל</button></div>
+    </div>`;
+  $('school').value = S.school; B.fillSchools('school');
+  $('grades').onclick = e => { const g = e.target.dataset.g; if (!g) return; S.grade = g; [...$('grades').children].forEach(c => c.classList.toggle('on', c.dataset.g === g)); };
+  $('go').onclick = () => {
+    S.first = $('first').value.trim(); S.last = $('last').value.trim(); S.school = $('school').value.trim();
+    if (!S.first || !S.last || !S.grade || !S.school) { $('err').textContent = 'חסר פרט: שם פרטי, שם משפחה, כיתה וסניף.'; $('err').classList.remove('hidden'); return; }
+    ensureItems(); remember(); questionScreen(0);
+  };
+}
+
+function header(i, n, label) {
+  return `<div class="mini"><img src="../assets/img/logo.png" alt=""><span class="count">${label}</span></div>
+    <div class="dots">${Array.from({ length: n + 2 }, (_, k) => `<i class="${k < i ? 'on' : k === i ? 'now' : ''}"></i>`).join('')}</div>`;
+}
+
+/* ---------- שאלה = תמונה בסרטון ---------- */
+let recorder = null, recTimer = null;
+function questionScreen(i) {
+  S.step = i; stopRec(true);
+  const list = qs(), it = S.items[i];
+  view.innerHTML = header(i, list.length, `שאלה ${i + 1} מתוך ${list.length}`) + `
+    <div class="q">${esc(list[i])}</div>
+    <p class="tip">כתבו במילים שלכם, כמו שסיפרו לכם בריאיון.</p>
+    <div class="card">
+      <label class="field">התשובה שלי <span class="hint">(משפט אחד או שניים)</span>
+        <textarea class="input" id="ans" maxlength="220">${esc(it.a)}</textarea></label>
+      <div class="pic">
+        <h2 class="sec">התמונה</h2>
+        <div class="btn-row">
+          <button class="btn small ghost" id="up" type="button">📷 מעלה ציור או תמונה</button>
+          <button class="btn small lime" id="gen" type="button">✨ המערכת יוצרת תמונה</button>
+        </div>
+        <input type="file" id="file" accept="image/*" class="hidden">
+        <div class="pic-box" id="box"></div>
+        <p class="muted center" id="picnote" style="margin-top:6px">תמונה של המנהיג - רק באישורו.</p>
+        <div class="err hidden" id="perr"></div>
+      </div>
+      <div class="pic">
+        <h2 class="sec">קריינות <span class="muted" style="font-weight:400">(אפשר גם בלי)</span></h2>
+        <p class="muted">מקליטים את עצמכם קוראים את השאלה ואת התשובה.</p>
+        <div class="rec" id="rec"></div>
+      </div>
+    </div>
+    <div class="nav">
+      <button class="btn ghost" id="prev" type="button">הקודם</button>
+      <button class="btn pink" id="next" type="button">${i === list.length - 1 ? 'למוזיקה' : 'הבא'}</button>
+    </div>`;
+  const ans = $('ans'); ans.oninput = () => { it.a = ans.value; remember(); };
+  showPic(it); showRec(it);
+  $('up').onclick = () => $('file').click();
+  $('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { it.img = await fileToCanvas(f); showPic(it); } catch { picErr('לא הצלחתי לפתוח את התמונה. נסו תמונה אחרת.'); } };
+  $('gen').onclick = () => generate(i);
+  $('prev').onclick = () => i === 0 ? openScreen() : questionScreen(i - 1);
+  $('next').onclick = () => {
+    if (!it.a.trim()) { picErr('כתבו קודם את התשובה.'); ans.focus(); return; }
+    i === list.length - 1 ? musicScreen() : questionScreen(i + 1);
+  };
+}
+function picErr(t) { const e = $('perr'); if (!e) return; e.textContent = t; e.classList.toggle('hidden', !t); }
+function showPic(it) {
+  const box = $('box'); if (!box) return; box.innerHTML = ''; box.classList.toggle('has', !!it.img);
+  if (it.img) { const c = document.createElement('canvas'); c.width = it.img.width; c.height = it.img.height; c.getContext('2d').drawImage(it.img, 0, 0); box.appendChild(c); }
+  else box.textContent = 'עוד אין תמונה. בלי תמונה - יופיע רקע של שבוע השפה.';
+  const g = $('gen'); if (g) { g.textContent = it.gen ? '✨ ליצור תמונה אחרת' : '✨ המערכת יוצרת תמונה'; g.disabled = it.gen >= MAX_GEN; }
+}
+function fileToCanvas(file) {
+  return new Promise((ok, bad) => {
+    const im = new Image(), url = URL.createObjectURL(file);
+    im.onload = () => { const s = Math.min(1, 1600 / Math.max(im.width, im.height)), c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c); };
+    im.onerror = bad; im.src = url;
+  });
+}
+function dataToImage(src) { return new Promise((ok, bad) => { const im = new Image(); im.onload = () => ok(im); im.onerror = bad; im.src = src; }); }
+async function generate(i) {
+  const it = S.items[i]; picErr('');
+  if (it.a.trim().length < 4) { picErr('כתבו קודם את התשובה, ולפיה תיווצר התמונה.'); return; }
+  const box = $('box'); box.classList.remove('has'); box.innerHTML = '<div><div class="spin"></div>יוצרת תמונה…<br>זה לוקח כחצי דקה</div>';
+  $('gen').disabled = true; $('up').disabled = true;
+  try {
+    // לשירות נשלח רק תיאור הסצנה – בלי שם הילד, הכיתה או הסניף
+    const r = await B.call('image', { scene: qs()[i] + ' ' + it.a.trim() });
+    it.img = await dataToImage('data:image/jpeg;base64,' + r.data[0].b64_json); it.gen++;
+  } catch (e) { picErr(e.message || 'יצירת התמונה לא הצליחה, נסו שוב.'); }
+  if (S.step === i) { $('up').disabled = false; showPic(it); }
+}
+
+/* ---------- קריינות ---------- */
+function showRec(it) {
+  const box = $('rec'); if (!box) return;
+  if (it.narr) {
+    box.innerHTML = `<audio controls src="${it.narrUrl}"></audio><button class="btn small ghost" id="redo" type="button">🗑 מחיקה</button>`;
+    $('redo').onclick = () => { URL.revokeObjectURL(it.narrUrl); it.narr = null; it.narrUrl = ''; showRec(it); };
+  } else {
+    box.innerHTML = `<button class="btn small" id="recbtn" type="button">🎙️ להקליט</button>`;
+    $('recbtn').onclick = () => startRec(it);
+  }
+}
+async function startRec(it) {
+  const box = $('rec'); let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch { box.innerHTML = '<span class="err">אין גישה למיקרופון. אפשר לאשר בדפדפן, או להמשיך בלי קריינות.</span>'; return; }
+  const chunks = []; recorder = new MediaRecorder(stream); let left = MAX_REC;
+  box.innerHTML = `<span class="live">● מקליטים… <span id="left">${left}</span></span><button class="btn small pink" id="stop" type="button">⏹ עצירה</button>`;
+  recorder.ondataavailable = e => chunks.push(e.data);
+  recorder.onstop = async () => {
+    stream.getTracks().forEach(t => t.stop()); clearInterval(recTimer); const silent = recorder.silent; recorder = null;
+    if (silent) return;
+    try {
+      const blob = new Blob(chunks, { type: chunks[0] && chunks[0].type }), AC = window.AudioContext || window.webkitAudioContext, ac = new AC();
+      it.narr = await ac.decodeAudioData(await blob.arrayBuffer()); ac.close(); it.narrUrl = URL.createObjectURL(blob);
+    } catch { it.narr = null; }
+    showRec(it);
+  };
+  recorder.start();
+  $('stop').onclick = () => stopRec();
+  recTimer = setInterval(() => { left--; const l = $('left'); if (l) l.textContent = left; if (left <= 0) stopRec(); }, 1000);
+}
+function stopRec(silent) { if (recorder && recorder.state !== 'inactive') { recorder.silent = !!silent; recorder.stop(); } clearInterval(recTimer); }
+
+/* ---------- מוזיקה ---------- */
+let playing = null, playAc = null;
+function stopTune() { if (playing) { try { playing.stop(); } catch { } playing = null; } }
+async function playTune(id) {
+  stopTune(); if (!id) return;
+  const AC = window.AudioContext || window.webkitAudioContext; playAc = playAc || new AC(); await playAc.resume();
+  const buf = await BMusic.buffer(id); if (S.music !== id || S.step !== 'music') return;
+  const s = playAc.createBufferSource(), g = playAc.createGain(); g.gain.value = 0.6; s.buffer = buf; s.loop = true; s.connect(g); g.connect(playAc.destination); s.start(); playing = s;
+}
+function musicScreen() {
+  S.step = 'music'; stopRec(true); const n = qs().length;
+  view.innerHTML = header(n, n, 'מוזיקת רקע') + `
+    <div class="q">איזו מנגינה תלווה את הסרטון?</div>
+    <p class="tip">לוחצים כדי לשמוע. כשמדברים בסרטון - המוזיקה נחלשת לבד.</p>
+    <div class="card"><div class="tunes" id="tunes">
+      ${BMusic.list.map(t => `<button type="button" class="tune${S.music === t.id ? ' on' : ''}" data-id="${t.id}">🎵 ${t.name}</button>`).join('')}
+      <button type="button" class="tune${S.music === '' ? ' on' : ''}" data-id="" style="grid-column:1/-1">בלי מוזיקה</button>
+    </div></div>
+    <div class="nav"><button class="btn ghost" id="prev" type="button">הקודם</button><button class="btn pink" id="next" type="button">לסרטון</button></div>`;
+  $('tunes').onclick = e => { const b = e.target.closest('.tune'); if (!b) return; S.music = b.dataset.id; remember(); [...$('tunes').children].forEach(c => c.classList.toggle('on', c === b)); playTune(S.music); };
+  $('prev').onclick = () => { stopTune(); questionScreen(n - 1); };
+  $('next').onclick = () => { stopTune(); makeScreen(); };
+}
+
+/* ---------- יצירת הסרטון ---------- */
+let lastUrl = '';
+async function makeScreen() {
+  S.step = 'make'; const n = qs().length;
+  view.innerHTML = header(n + 1, n, 'הסרטון') + `
+    <div class="q" id="mt">הכול מוכן!</div>
+    <p class="tip" id="ms">לוחצים, והסרטון נוצר מול העיניים. משאירים את המסך פתוח עד הסוף.</p>
+    <div class="screen" id="screen"><canvas id="cv" width="1080" height="1920"></canvas></div>
+    <div class="bar hidden" id="bar"><i id="fill"></i></div>
+    <div class="err hidden" id="merr"></div>
+    <div class="btn-row" style="margin-top:16px" id="actions">
+      <button class="btn ghost" id="prev" type="button">הקודם</button>
+      <button class="btn pink" id="make" type="button">יוצרים את הסרטון 🎬</button>
+    </div>`;
+  await BVideo.ready();
+  const pl = buildPlan(); BVideo.frame($('cv').getContext('2d'), pl, 3.9);
+  $('prev').onclick = () => musicScreen();
+  $('make').onclick = () => make();
+}
+function buildPlan() {
+  return BVideo.plan({ name: S.first + ' ' + S.last, grade: S.grade, school: S.school }, qs().map((q, i) => ({ q, a: S.items[i].a.trim(), img: S.items[i].img, narr: S.items[i].narr })));
+}
+async function make() {
+  const actions = $('actions'), bar = $('bar'), fill = $('fill');
+  $('merr').classList.add('hidden'); bar.classList.remove('hidden');
+  actions.innerHTML = '<button class="btn ghost small" id="cancel" type="button">ביטול</button>';
+  $('cancel').onclick = () => BVideo.cancel();
+  $('mt').textContent = 'הסרטון נוצר…'; $('ms').textContent = 'משאירים את המסך פתוח עד הסוף.';
+  try {
+    const music = S.music ? await BMusic.buffer(S.music) : null, pl = buildPlan();
+    const { blob, ext } = await BVideo.record({ canvas: $('cv'), plan: pl, music, onProgress: p => { fill.style.width = (p * 100).toFixed(1) + '%'; } });
+    if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(blob);
+    $('screen').innerHTML = `<video controls playsinline src="${lastUrl}"></video>`;
+    bar.classList.add('hidden'); $('mt').textContent = 'הסרטון מוכן! 🎉';
+    $('ms').textContent = ext === 'mp4' ? 'מורידים את הסרטון, ואפשר לשלוח אותו בוואטסאפ.' : 'מורידים את הסרטון. (בדפדפן הזה הקובץ נשמר בפורמט WebM. כדי לקבל MP4 - פתחו את הסטודיו בכרום.)';
+    actions.innerHTML = `<a class="btn pink" download="בידינו לספר - ${esc(S.first + ' ' + S.last)}.${ext}" href="${lastUrl}">⬇ הורדת הסרטון</a>
+      <a class="btn lime" href="../#send">שולחים את הסיפור לאור</a>
+      <button class="btn ghost small" id="edit" type="button">עריכה</button>`;
+    $('edit').onclick = () => questionScreen(0);
+  } catch (e) {
+    bar.classList.add('hidden');
+    if (e.message !== 'בוטל') { $('merr').textContent = e.message || 'יצירת הסרטון לא הצליחה. נסו שוב.'; $('merr').classList.remove('hidden'); }
+    $('mt').textContent = 'הכול מוכן!';
+    actions.innerHTML = '<button class="btn ghost" id="prev" type="button">הקודם</button><button class="btn pink" id="make" type="button">יוצרים את הסרטון 🎬</button>';
+    $('prev').onclick = () => musicScreen(); $('make').onclick = () => make();
+    BVideo.frame($('cv').getContext('2d'), buildPlan(), 3.9);
+  }
+}
+
+openScreen();
+</script>
+</body>
+</html>

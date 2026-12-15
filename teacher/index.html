@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>מסך למחנכת | הסיפור שבידינו</title>
+<link rel="stylesheet" href="../assets/base.css">
+<style>
+  .item summary { cursor: pointer; list-style: none; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .item summary::-webkit-details-marker { display: none; }
+  .item summary b { font-size: 22px; color: var(--purple); }
+  .tag { border-radius: 999px; padding: 2px 14px; font-size: 15px; font-weight: 700; color: #fff; background: var(--turq); margin-inline-start: auto; }
+  .tag.approved { background: var(--lime-dark); } .tag.returned { background: var(--pink); }
+  .body { margin-top: 14px; border-top: 2px dashed #bfe3ec; padding-top: 14px; }
+  .text { white-space: pre-wrap; background: var(--sky-light); border-radius: 16px; padding: 14px 16px; line-height: 1.6; }
+  .body img.page { border-radius: 14px; margin-top: 10px; max-height: 520px; }
+  .body video { width: min(260px, 100%); border-radius: 14px; margin-top: 8px; }
+  .rub { width: 100%; border-collapse: separate; border-spacing: 0 8px; margin-top: 8px; }
+  .rub th { background: var(--turq); color: #fff; border-radius: 0 14px 14px 0; padding: 8px 10px; width: 110px; font-size: 17px; }
+  .rub td { background: var(--sky-light); padding: 8px 12px; font-size: 16px; }
+  .rub td.fl { border-radius: 14px 0 0 14px; white-space: nowrap; width: 132px; text-align: center; }
+  .flame { border: 0; background: none; cursor: pointer; font-size: 28px; padding: 0 2px; filter: grayscale(1); opacity: .35; }
+  .flame.on { filter: none; opacity: 1; }
+  .total { font-size: 24px; font-weight: 700; color: var(--purple); text-align: center; margin: 6px 0; }
+  .total.ok { color: var(--lime-dark); }
+  .check { display: flex; gap: 10px; align-items: center; font-weight: 700; color: var(--purple); margin: 10px 0; }
+  .check input { width: 24px; height: 24px; accent-color: var(--pink); }
+  .err { color: #b7124a; font-weight: 700; text-align: center; margin-top: 8px; }
+  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 16px; margin-bottom: 12px; }
+  .meta span b { color: var(--turq-dark); }
+  .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .filters .input { margin: 0; flex: 1; min-width: 170px; }
+</style>
+</head>
+<body>
+<header class="topbar"><span class="bh">ב"ה</span>
+  <a href="../"><img class="logo" src="../assets/img/logo.png" alt="בידינו לספר - מנהיגים יוצאים לאור"></a>
+  <h1 class="h-purple" style="font-size:30px">מסך למחנכת</h1>
+  <img class="shalhavot" src="../assets/img/shalhavot.png" alt="שלהבות חב&quot;ד"></header>
+<div class="wrap" id="app"></div>
+
+<script src="../assets/config.js"></script>
+<script>
+const B = window.BIDINU, app = document.getElementById('app');
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let token = sessionStorage.getItem('bidinu-teacher') || '', items = [];
+const STATUS = { pending: 'ממתין לבדיקה', approved: 'אושר', returned: 'הוחזר עם משוב' };
+
+async function api(action, data) {
+  try { return await B.call(action, Object.assign({ token }, data), action === 'review' ? 1 : 3); }
+  catch (e) { if (e.code === 401) { token = ''; sessionStorage.removeItem('bidinu-teacher'); login(); throw new Error('login'); } throw e; }
+}
+
+function login(msg) {
+  built = false;
+  app.innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
+    <h2 class="h-purple center" style="margin-bottom:12px">כניסה למחנכות</h2>
+    <form id="lf"><label class="field">סיסמה<input class="input" type="password" id="pw" autocomplete="current-password"></label>
+    <div class="err ${msg ? '' : 'hidden'}" id="lerr">${esc(msg || '')}</div>
+    <div class="btn-row"><button class="btn pink">כניסה</button></div></form></div>`;
+  $('lf').onsubmit = async e => {
+    e.preventDefault();
+    try { const r = await B.call('login', { password: $('pw').value }, 1); token = r.token; sessionStorage.setItem('bidinu-teacher', token); list(); }
+    catch (ex) { $('lerr').textContent = ex.message; $('lerr').classList.remove('hidden'); }
+  };
+}
+
+let built = false;
+async function list() {
+  if (!token) return login();
+  if (!built) { built = true; app.innerHTML = `<div class="title-bar">התוצרים שנשלחו מהכיתה שלי</div>
+    <div class="filters">
+      <input class="input" id="fschool" placeholder="בית הספר" value="${esc(sessionStorage.getItem('bt-school') || '')}">
+      <input class="input" id="fteacher" placeholder="שם המחנכת" value="${esc(sessionStorage.getItem('bt-teacher') || '')}">
+      <select class="input" id="fstatus"><option value="pending">ממתינים לבדיקה</option><option value="">הכול</option><option value="approved">אושרו</option><option value="returned">הוחזרו</option></select>
+    </div>
+    <p class="muted">תוצר עולה לגלריה מ-6 שלהבות ומעלה. תוצר בלי סימון "המנהיג הסכים" עולה בלי שם ובלי תמונה של המנהיג.</p>
+    <div class="spacer"></div><div id="items"></div>`;
+    let timer; ['fschool', 'fteacher', 'fstatus'].forEach(id => $(id).oninput = () => { clearTimeout(timer); timer = setTimeout(list, 400); });
+  }
+  const sc = $('fschool').value.trim(), te = $('fteacher').value.trim(), st = $('fstatus').value;
+  sessionStorage.setItem('bt-school', sc); sessionStorage.setItem('bt-teacher', te);
+  try { items = (await api('tlist', { school: sc, teacher: te, status: st })).items; }
+  catch (ex) { if (ex.message !== 'login') $('items').innerHTML = '<div class="card center err">לא הצלחנו לטעון את התוצרים. נסי לרענן את הדף.</div>'; return; }
+  $('items').innerHTML = items.length ? items.map(view).join('') : '<div class="card center">אין כרגע תוצרים להצגה.</div>';
+  items.forEach(wire);
+  const open = location.hash.slice(1); if (open && $('d-' + open)) { $('d-' + open).open = true; $('d-' + open).scrollIntoView(); }
+}
+function view(s) {
+  const col = B.rubric.columns[s.kind] || B.rubric.columns['gd-story'], done = s.status !== 'pending', sc = (s.review && s.review.scores) || [];
+  return `<details class="card item" id="d-${s.id}">
+    <summary><b>${esc(s.first)} ${esc(s.last)}</b><span>כיתה ${esc(s.grade)} · ${esc(s.school)}</span><span class="tag ${s.status}">${STATUS[s.status]}</span></summary>
+    <div class="body">
+      <div class="meta">
+        <span><b>המחנכת:</b> ${esc(s.teacher)}</span>
+        <span><b>המנהיג:</b> ${esc(s.leaderName)}</span>
+        <span><b>המנהיג הסכים לשם ולתמונה:</b> ${s.consent ? 'כן' : 'לא'}</span>
+        ${s.word ? `<span><b>המילה של המנהיג:</b> ${esc(s.word)}</span>` : ''}
+        <span><b>הציטוט החזק:</b> ${esc(s.quote)}</span>
+        <span><b>מה למדתי ממנו:</b> ${esc(s.learned)}</span>
+      </div>
+      ${s.title ? `<h3 class="h-purple" style="margin-bottom:6px">${esc(s.title)}</h3>` : ''}
+      ${s.text ? `<div class="text">${esc(s.text)}</div>` : ''}
+      ${s.hasPage ? `<img class="page" data-kind="page" alt="צילום של הדף">` : ''}
+      ${s.hasLeader ? `<p class="muted" style="margin-top:10px">תמונה של המנהיג:</p><img class="page" style="max-height:220px" data-kind="leader" alt="">` : ''}
+
+      <h3 class="h-purple" style="margin-top:18px">המחוון "מד האור של הכתב" <span class="muted" style="font-weight:400">· ${col.label}</span></h3>
+      <table class="rub">${B.rubric.params.map((p, i) => `<tr><th>${p}</th><td>${col.cells[i]}</td>
+        <td class="fl" data-p="${i}">${[1, 2, 3].map(n => `<button type="button" class="flame${(sc[i] || 0) >= n ? ' on' : ''}" data-n="${n}" aria-label="${n} שלהבות" ${done ? 'disabled' : ''}>🔥</button>`).join('')}</td></tr>`).join('')}</table>
+      <div class="total" id="t-${s.id}"></div>
+
+      ${s.hasVideo ? `<h3 class="h-purple" style="margin-top:12px">הסרטון</h3><p class="muted" id="vl-${s.id}">הסרטון נטען…</p><video controls playsinline data-kind="video"></video>
+        <label class="check"><input type="checkbox" id="v-${s.id}" ${s.review && s.review.videoApproved ? 'checked' : ''} ${done ? 'disabled' : ''}>צפיתי בסרטון, ואני מאשרת אותו</label>` : ''}
+
+      ${done ? `<p class="center" style="margin-top:10px"><b>${STATUS[s.status]}</b>${s.review && s.review.feedback ? ' · ' + esc(s.review.feedback) : ''}</p>` : `
+      <label class="field" style="margin-top:12px">משפט משוב אחד <span class="hint">(כשמחזירים לילד)</span><input class="input" id="f-${s.id}" maxlength="300"></label>
+      <div class="err hidden" id="e-${s.id}"></div>
+      <div class="btn-row"><button class="btn lime" type="button" id="a-${s.id}">מאשרת</button><button class="btn ghost" type="button" id="r-${s.id}">מחזירה עם משוב</button></div>`}
+    </div></details>`;
+}
+function wire(s) {
+  const box = $('d-' + s.id);
+  // הקבצים של תוצר שעוד לא אושר נטענים רק למחנכת מחוברת, כשפותחים את התוצר
+  const loadMedia = () => box.querySelectorAll('[data-kind]').forEach(async el => {
+    const kind = el.dataset.kind; el.removeAttribute('data-kind');
+    try { const r = await api('tfile', { id: s.id, kind }); el.src = URL.createObjectURL(await (await fetch('data:' + r.mime + ';base64,' + r.data)).blob()); } catch { }
+    if (kind === 'video' && $('vl-' + s.id)) $('vl-' + s.id).remove();
+  });
+  box.addEventListener('toggle', () => { if (box.open) loadMedia(); });
+  const scores = ((s.review && s.review.scores) || [0, 0, 0]).slice();
+  const total = () => { const t = scores.reduce((a, c) => a + c, 0), el = $('t-' + s.id); el.textContent = `${t} שלהבות מתוך 9`; el.classList.toggle('ok', t >= 6); return t; };
+  total();
+  if (s.status !== 'pending') return;
+  box.querySelectorAll('.fl').forEach(td => td.onclick = e => {
+    const n = +e.target.dataset.n; if (!n) return; scores[+td.dataset.p] = n;
+    td.querySelectorAll('.flame').forEach(f => f.classList.toggle('on', +f.dataset.n <= n)); total();
+  });
+  const act = async decision => {
+    const err = $('e-' + s.id); err.classList.add('hidden');
+    try {
+      await api('review', { id: s.id, decision, scores, videoApproved: $('v-' + s.id) ? $('v-' + s.id).checked : false, feedback: $('f-' + s.id).value.trim() });
+      location.hash = ''; list();
+    } catch (ex) { if (ex.message !== 'login') { err.textContent = ex.message; err.classList.remove('hidden'); } }
+  };
+  $('a-' + s.id).onclick = () => act('approve');
+  $('r-' + s.id).onclick = () => act('return');
+}
+
+token ? list() : login();
+</script>
+</body>
+</html>
