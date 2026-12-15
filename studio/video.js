@@ -91,11 +91,12 @@
     waves(ctx, 240, 1010, t, 1.1); waves(ctx, 850, 280, t + 2, 0.7);
     pop(ctx, art.logo, W / 2, 560, 860, (t - 0.15) / 0.6);
     // הדמות עם הנורה – עולה מלמטה
-    if (art.mic) { const p = outCubic(clamp((t - 0.7) / 0.7)), h = 900, w = h * art.mic.width / art.mic.height; ctx.drawImage(art.mic, 40, H - 560 * p + (1 - p) * 300, w, h); }
+    // כל הדמות בתוך המסך (לא נחתכת למטה); הכרטיסים של השם לא עולים עליה
+    if (art.mic) { const p = outCubic(clamp((t - 0.7) / 0.7)), h = 540, w = h * art.mic.width / art.mic.height; ctx.globalAlpha = clamp(p * 1.5); ctx.drawImage(art.mic, 40, H - h - 40 + (1 - p) * 120, w, h); ctx.globalAlpha = 1; }
     // שם הילד
     const p1 = clamp((t - 1.1) / 0.5);
     if (p1 > 0) {
-      const L = fit(pt.name, 700, F, 720, 2, [100, 86, 72, 60]); const lh = L.size * 1.12, bw = Math.max(L.maxLine + 110, 420), bhh = L.lines.length * lh + 64, x = W - 70 - bw, y = 1010;
+      const L = fit(pt.name, 700, F, 600, 2, [100, 86, 72, 60]); const lh = L.size * 1.12, bw = Math.max(L.maxLine + 110, 420), bhh = L.lines.length * lh + 64, x = W - 70 - bw, y = 1010;
       ctx.save(); ctx.globalAlpha = clamp(p1 * 2); ctx.translate(x + bw / 2, y + bhh / 2); ctx.scale(outBack(p1), outBack(p1));
       ctx.fillStyle = 'rgba(7,120,150,.2)'; rr(ctx, -bw / 2, -bhh / 2 + 12, bw, bhh, 44); ctx.fill();
       ctx.fillStyle = '#fff'; rr(ctx, -bw / 2, -bhh / 2, bw, bhh, 44); ctx.fill(); ctx.restore();
@@ -112,23 +113,30 @@
 
   function drawQ(ctx, pt, t) {
     const k = t / pt.dur, im = pt.img;
+    // המקום הפנוי בין השאלה (למעלה) לתשובה (למטה) – שם מוצגת תמונה שהועלתה, כדי שהכרטיסים לא יסתירו אותה
+    const qBottom = 250 + pt.Q.lines.length * pt.Q.size * 1.2 + 52, aTop = H - 300 - (pt.A.lines.length * pt.A.size * 1.24 + 60);
+    const top = qBottom + 46, bottom = aTop - 46, room = bottom - top;
+    // תמונה אף פעם לא נחתכת: תמונה ביחס של המסך (9:16, כמו התמונות שהמערכת יוצרת) ממלאת אותו בדיוק;
+    // כל תמונה אחרת (ציור או צילום שהועלו) מוצגת שלמה, במסגרת לבנה, במקום הפנוי.
     if (im) {
-      const iw = im.width, ih = im.height, z = 1.05 + 0.13 * k, dx = (pt.idx % 2 ? 1 : -1) * 34 * (k * 2 - 1), dy = ((pt.idx >> 1) % 2 ? 1 : -1) * 26 * (k * 2 - 1);
-      if (iw / ih < 0.8) {            // תמונה אנכית – ממלאת את המסך
-        const s = Math.max(W / iw, H / ih) * z; ctx.drawImage(im, (W - iw * s) / 2 + dx, (H - ih * s) / 2 + dy, iw * s, ih * s);
-      } else {                        // תמונה רוחבית או ריבועית – שלמה באמצע, על רקע המותג
+      const iw = im.width, ih = im.height;
+      if (Math.abs(iw / ih - W / H) < 0.01) ctx.drawImage(im, 0, 0, W, H);
+      else {
         brandBg(ctx, t, C.skyL);
-        const s = Math.min((W - 110) / iw, 1040 / ih) * (0.94 + 0.06 * k), w = iw * s, h = ih * s, x = (W - w) / 2 + dx * 0.3, y = 530 + (1040 - h) / 2;
-        ctx.save(); ctx.fillStyle = 'rgba(7,120,150,.22)'; rr(ctx, x - 16, y - 2, w + 32, h + 34, 34); ctx.fill();
+        const s = Math.min((W - 110) / iw, room / ih) * (0.95 + 0.05 * k), w = iw * s, h = ih * s, x = (W - w) / 2, y = top + (room - h) / 2;
+        ctx.fillStyle = 'rgba(7,120,150,.22)'; rr(ctx, x - 16, y - 2, w + 32, h + 34, 34); ctx.fill();
         ctx.fillStyle = '#fff'; rr(ctx, x - 16, y - 16, w + 32, h + 32, 34); ctx.fill();
-        rr(ctx, x, y, w, h, 22); ctx.clip(); ctx.drawImage(im, x, y, w, h); ctx.restore();
+        ctx.drawImage(im, x, y, w, h);
       }
-    } else {                          // בלי תמונה – רקע שבוע השפה עם איור
+    } else {                          // בלי תמונה – רקע שבוע השפה עם איור, גם הוא במקום הפנוי
       brandBg(ctx, t); waves(ctx, 210, 760, t, 1.0); waves(ctx, 880, 1240, t + 1.5, 0.9);
       const il = art['ill' + (pt.idx % 5)];
-      if (il) { const w = 560 * (0.96 + 0.06 * k), h = w * il.height / il.width; ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(W / 2, 1000, 360, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(il, W / 2 - w / 2, 1000 - h / 2, w, h); }
+      if (il) {
+        const r = Math.min(360, room / 2), cy = top + room / 2, sc = (0.96 + 0.04 * k) * Math.min(1.56 * r / il.width, 1.56 * r / il.height), w = il.width * sc, h = il.height * sc;
+        ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(W / 2, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.drawImage(il, W / 2 - w / 2, cy - h / 2, w, h);
+      }
     }
-    if (im && im.width / im.height < 0.8) {   // הצללות כדי שהכיתובים ייקראו
+    if (im && Math.abs(im.width / im.height - W / H) < 0.01) {   // הצללות כדי שהכיתובים ייקראו על תמונה מלאה
       let g = ctx.createLinearGradient(0, 0, 0, 640); g.addColorStop(0, 'rgba(47,36,102,.5)'); g.addColorStop(1, 'rgba(47,36,102,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 640);
       g = ctx.createLinearGradient(0, H - 900, 0, H); g.addColorStop(0, 'rgba(47,36,102,0)'); g.addColorStop(1, 'rgba(47,36,102,.55)'); ctx.fillStyle = g; ctx.fillRect(0, H - 900, W, 900);
     }
@@ -215,7 +223,7 @@
     if (i > 0 && lt < FADE) {   // מעבר: התמונה החדשה נכנסת מעל הקודמת
       const prev = pl.parts[i - 1]; DRAW[prev.type](ctx, prev, prev.dur);
       bctx.save(); bctx.clearRect(0, 0, W, H); DRAW[p.type](bctx, p, lt); bctx.restore();
-      const a = outCubic(lt / FADE); ctx.globalAlpha = a; ctx.drawImage(buf, (1 - a) * -70, 0); ctx.globalAlpha = 1;
+      const a = outCubic(lt / FADE); ctx.globalAlpha = a; ctx.drawImage(buf, 0, 0); ctx.globalAlpha = 1;
     } else DRAW[p.type](ctx, p, lt);
     ctx.restore();
   }

@@ -22,7 +22,7 @@
   .tip { text-align: center; color: var(--purple); font-size: 16px; margin: 8px 0 12px; }
   .pic { margin-top: 14px; }
   .pic-box { margin: 12px auto 0; width: 210px; aspect-ratio: 9/16; border-radius: 18px; background: var(--sky-light); border: 3px dashed #9fd3e0; display: grid; place-items: center; overflow: hidden; color: #5d5690; text-align: center; font-size: 16px; padding: 8px; position: relative; }
-  .pic-box.has { border-style: solid; border-color: var(--lime); padding: 0; background: #fff; }
+  .pic-box.has { border-style: solid; border-color: var(--lime); padding: 8px; background: #fff; }
   .pic-box img, .pic-box canvas { width: 100%; height: 100%; object-fit: contain; }
   .spin { width: 46px; height: 46px; border: 6px solid #cdeaf2; border-top-color: var(--pink); border-radius: 50%; animation: sp 1s linear infinite; margin: 0 auto 8px; }
   @keyframes sp { to { transform: rotate(360deg); } }
@@ -34,7 +34,7 @@
   .tune { border: 3px solid #bfe3ec; border-radius: 18px; background: #fff; padding: 14px 10px; text-align: center; font-weight: 700; color: var(--purple); cursor: pointer; }
   .tune.on { border-color: var(--lime-dark); background: #f3f8d6; }
   .tune small { display: block; font-weight: 400; color: #5d5690; }
-  .screen { width: min(300px, 76%); aspect-ratio: 9/16; margin: 0 auto; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: 0 8px 0 rgba(7,120,150,.22); }
+  .screen { width: min(300px, 76%); aspect-ratio: 9/16; margin: 0 auto; border: 8px solid #fff; box-sizing: content-box; background: #fff; box-shadow: 0 8px 0 rgba(7,120,150,.22); }
   .screen canvas, .screen video { width: 100%; height: 100%; display: block; }
   .bar { height: 16px; border-radius: 10px; background: #fff; overflow: hidden; margin: 14px 0 6px; }
   .bar i { display: block; height: 100%; width: 0; background: var(--pink); }
