@@ -98,7 +98,13 @@ function openScreen() {
       <div class="err hidden" id="err"></div>
       <div class="btn-row" style="margin-top:8px"><button class="btn pink" id="go" type="button">בואו נתחיל</button></div>
     </div>`;
-  $('school').value = S.school; B.fillSchools('school');
+  // מהקישור של המחנכת – הסניף (והכיתה) קבועים; אחרת בוחרים סניף מהרשימה
+  Promise.all([B.myTeacher(), B.loadConfig()]).then(([T]) => {
+    if (!$('school')) return;
+    if (!T) return B.setOptions('school', B.schools, 'בחרו סניף', S.school);
+    B.setOptions('school', [T.school], T.school, T.school); $('school').disabled = true;
+    if (T.grade) { S.grade = T.grade; [...$('grades').children].forEach(c => { c.classList.toggle('on', c.dataset.g === T.grade); c.disabled = c.dataset.g !== T.grade; }); }
+  });
   $('grades').onclick = e => { const g = e.target.dataset.g; if (!g) return; S.grade = g; [...$('grades').children].forEach(c => c.classList.toggle('on', c.dataset.g === g)); };
   $('go').onclick = () => {
     S.first = $('first').value.trim(); S.last = $('last').value.trim(); S.school = $('school').value.trim();

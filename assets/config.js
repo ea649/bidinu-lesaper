@@ -9,7 +9,7 @@ window.BIDINU = {
     return local && !prod ? '/exec' : PROD;
   })(),
 
-  // רשימת בתי הספר והמחנכות מגיעה מהשרת (הלשונית "מחנכות" בגיליון). כל עוד היא ריקה – בטפסים שדה כתיבה חופשי.
+  // רשימת הסניפים והמחנכות מגיעה מהשרת (הלשונית "מחנכות" בגיליון). בוחרים ממנה בלבד – אין כתיבה חופשית.
   schools: [],
   teachers: {},
 
@@ -74,19 +74,37 @@ window.BIDINU = {
     }
   };
 
-  // רשימת בתי הספר והמחנכות
+  // רשימת הסניפים והמחנכות
   let cfg;
   B.loadConfig = () => cfg || (cfg = B.call('config').then(c => { B.schools = c.schools || []; B.teachers = c.teachers || {}; return c; }).catch(() => ({})));
-  // שדה בית ספר: שדה כתיבה, שהופך לרשימה כשמגיעה רשימת בתי הספר
-  B.schoolField = id => '<input class="input" id="' + id + '" placeholder="שם בית הספר" autocomplete="off">';
-  B.toSelect = function (id, options, first) {
-    const el = document.getElementById(id); if (!el || !options.length) return;
-    const sel = document.createElement('select'); sel.className = 'input'; sel.id = id;
-    sel.innerHTML = '<option value="">' + first + '</option>'; options.forEach(n => { const o = document.createElement('option'); o.textContent = n; sel.appendChild(o); });
-    if (options.includes(el.value)) sel.value = el.value;
-    sel.onchange = el.onchange; el.replaceWith(sel);
+
+  // הקישור האישי של המחנכת (?t=קוד): נשמר במכשיר, וכל התוצרים מהמכשיר הזה נשלחים אליה.
+  // הקוד יורד מהכתובת מיד, כדי שקישור שהילד משתף (למשל לסיפור) לא ישייך ילדים אחרים למחנכת הזו.
+  try {
+    const q = new URLSearchParams(location.search), t = q.get('t');
+    if (t && /^[0-9a-f]{8}$/.test(t)) { localStorage.setItem('bidinu-t', t); localStorage.removeItem('bidinu-tinfo'); }
+    if (q.has('t')) { q.delete('t'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  } catch { }
+  let mine;
+  // מחזיר {code, school, grade, name} או null
+  B.myTeacher = () => mine || (mine = (async () => {
+    let code; try { code = localStorage.getItem('bidinu-t'); } catch { } if (!code) return null;
+    try { const c = JSON.parse(localStorage.getItem('bidinu-tinfo') || 'null'); if (c && c.code === code) { B.call('tinfo', { t: code }).catch(e => { if (e.code === 404) B.forgetTeacher(); }); return c; } } catch { }
+    try { const r = await B.call('tinfo', { t: code }), c = { code, school: r.school, grade: r.grade, name: r.name }; try { localStorage.setItem('bidinu-tinfo', JSON.stringify(c)); } catch { } return c; }
+    catch (e) { if (e.code === 404) B.forgetTeacher(); return null; }
+  })());
+  B.forgetTeacher = () => { try { localStorage.removeItem('bidinu-t'); localStorage.removeItem('bidinu-tinfo'); } catch { } mine = Promise.resolve(null); };
+
+  // שדה סניף: תמיד בחירה מרשימה, אף פעם לא כתיבה חופשית
+  B.schoolField = id => '<select class="input" id="' + id + '"><option value="">טוענים את רשימת הסניפים…</option></select>';
+  B.setOptions = function (id, options, first, want) {
+    const el = document.getElementById(id); if (!el) return;
+    const was = want != null ? want : el.value;
+    el.innerHTML = '<option value="">' + (options.length ? first : 'הרשימה עוד לא מוכנה') + '</option>';
+    options.forEach(n => { const o = document.createElement('option'); o.textContent = n; el.appendChild(o); });
+    if (options.includes(was)) el.value = was;
   };
-  B.fillSchools = id => B.loadConfig().then(() => B.toSelect(id, B.schools, 'בחרו בית ספר'));
+  B.fillSchools = (id, want) => B.loadConfig().then(() => B.setOptions(id, B.schools, 'בחרו סניף', want));
 
   // קובץ → base64 (בלי הקידומת)
   B.b64 = blob => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => bad(new Error('לא הצלחנו לקרוא את הקובץ.')); r.readAsDataURL(blob); });

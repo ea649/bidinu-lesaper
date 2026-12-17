@@ -118,7 +118,7 @@ async function gallery() {
     <div class="title-bar">הסיפורים כבר כאן</div>
     <p style="margin-top:14px;font-size:21px;color:var(--purple);font-weight:500">כל אחד מהאנשים כאן לקח אחריות כשהיה צריך. הילדים שלנו שאלו, הקשיבו, וכתבו את הסיפור שלהם - ועכשיו הוא בידיים שלכם.</p>
     <div class="filters">
-      <label>בית ספר<select class="input" id="fs"><option value="">הכול</option></select></label>
+      <label>סניף<select class="input" id="fs"><option value="">הכול</option></select></label>
       <div><b style="color:var(--purple)">כיתה</b><div class="chips" id="fg">${B.grades.map(g => `<button type="button" class="chip" data-g="${g}">${g}</button>`).join('')}<button type="button" class="chip on" data-g="">הכול</button></div></div>
     </div>
     <div id="list" class="grid"></div>
@@ -203,15 +203,18 @@ async function pickFiles() {
   }
   return out;
 }
-function send() {
-  let grade = '', kind = 'gd-story';
+async function send() {
+  app.innerHTML = topBar('#send') + '<div class="wrap"><p class="center muted">טוענים…</p></div>';
+  const T = await B.myTeacher();   // נכנסו מהקישור של המחנכת – התוצר נשלח אליה, בלי לבחור
+  if (location.hash !== '#send') return;
+  let grade = T && T.grade || '', kind = 'gd-story';
   app.innerHTML = topBar('#send') + `<div class="wrap">
     <div class="title-bar">שולחים את הסיפור לאור</div>
     <p class="center" style="margin:12px 0;font-size:21px;color:var(--purple);font-weight:500">המחנכת תקרא את התוצר, ואם הוא מוכן - הוא יעלה לגלריה.</p>
     <form id="f" novalidate>
     <div class="card">
       <div class="field" style="font-weight:700;color:var(--purple);margin-bottom:14px">כיתה
-        <div class="chips" id="grades">${B.grades.map(g => `<button type="button" class="chip" data-g="${g}">${g}</button>`).join('')}</div></div>
+        <div class="chips" id="grades">${(T && T.grade ? [T.grade] : B.grades).map(g => `<button type="button" class="chip${g === grade ? ' on' : ''}" data-g="${g}">${g}</button>`).join('')}</div></div>
       <div class="field hidden" id="kindbox" style="font-weight:700;color:var(--purple);margin-bottom:14px">מה כתבתי?
         <div class="chips" id="kinds"><button type="button" class="chip on" data-k="hv-article">כתבה</button><button type="button" class="chip" data-k="hv-story">סיפור</button></div></div>
       <div id="rub" class="hidden">
@@ -225,8 +228,10 @@ function send() {
         <label class="field">שם פרטי של הילד<input class="input" id="first" autocomplete="off"></label>
         <label class="field">שם משפחה של הילד<input class="input" id="last" autocomplete="off"></label>
       </div>
-      <label class="field">בית הספר ${B.schoolField('school')}</label>
-      <label class="field">שם המחנכת <span class="hint">(אליה נשלח התוצר)</span><input class="input" id="teacher" autocomplete="off"></label>
+      ${T ? `<div class="sendto">התוצר יישלח אל <b>${esc(T.name)}</b> · ${esc(T.school)}${T.grade ? ' · כיתה ' + esc(T.grade) : ''}
+        <button type="button" class="linkbtn" id="notmine">זו לא המחנכת שלי</button></div>`
+      : `<label class="field">הסניף ${B.schoolField('school')}</label>
+      <label class="field">המחנכת <span class="hint">(אליה נשלח התוצר)</span><select class="input" id="teacher"><option value="">בחרו קודם סניף</option></select></label>`}
     </div>
     <div class="card">
       <label class="field">שם המנהיג, כפי שיופיע באתר<input class="input" id="leaderName" placeholder="למשל: סבא משה" autocomplete="off"></label>
@@ -253,28 +258,32 @@ function send() {
     $('rub').classList.remove('hidden'); $('rublabel').textContent = '· ' + B.rubric.columns[kind].label; $('rubt').innerHTML = rubricTable(kind);
   };
   $('grades').onclick = e => { if (!e.target.dataset.g) return; grade = e.target.dataset.g;[...$('grades').children].forEach(c => c.classList.toggle('on', c === e.target)); showRubric(); };
-  // בית הספר והמחנכת נבחרים מרשימה, כשהרשימה קיימת בגיליון
-  const bare = g => String(g).replace(/['׳]/g, '');
-  const refreshTeachers = () => {
-    const list = (B.teachers[$('school').value] || []).filter(t => !t.grade || !grade || bare(t.grade) === bare(grade)).map(t => t.name), el = $('teacher');
-    if (!list.length) return;
-    if (el.tagName !== 'SELECT') return B.toSelect('teacher', list, 'בחרו מחנכת');
-    const was = el.value; el.innerHTML = '<option value="">בחרו מחנכת</option>' + list.map(n => `<option>${esc(n)}</option>`).join(''); if (list.includes(was)) el.value = was;
-  };
-  B.fillSchools('school').then(() => { if (!$('school')) return; $('school').addEventListener('change', refreshTeachers); refreshTeachers(); });
-  $('grades').addEventListener('click', () => refreshTeachers());
+  showRubric();
+  if (T) $('notmine').onclick = () => { B.forgetTeacher(); send(); };
+  else {
+    // הסניף והמחנכת נבחרים מהרשימה בלבד
+    const bare = g => String(g).replace(/['׳]/g, '');
+    const refreshTeachers = () => {
+      const school = $('school').value, list = (B.teachers[school] || []).filter(t => !t.grade || !grade || bare(t.grade) === bare(grade)).map(t => t.name);
+      B.setOptions('teacher', [...new Set(list)], 'בחרו מחנכת');
+      if (!school) $('teacher').options[0].textContent = 'בחרו קודם סניף';
+    };
+    B.fillSchools('school').then(() => { if (!$('school')) return; $('school').addEventListener('change', refreshTeachers); refreshTeachers(); });
+    $('grades').addEventListener('click', () => refreshTeachers());
+  }
   $('kinds').onclick = e => { if (!e.target.dataset.k) return;[...$('kinds').children].forEach(c => c.classList.toggle('on', c === e.target)); showRubric(); };
   $('f').onsubmit = async e => {
     e.preventDefault(); const err = $('err'), btn = $('sub'); err.classList.add('hidden');
     const v = id => $(id).value.trim(), fail = m => { err.textContent = m; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'שולחים לאור'; };
-    const need = [['first', 'שם פרטי'], ['last', 'שם משפחה'], ['school', 'בית הספר'], ['teacher', 'שם המחנכת'], ['leaderName', 'שם המנהיג'], ['quote', 'הציטוט החזק'], ['learned', 'מה למדתי ממנו']];
+    const need = [['first', 'שם פרטי'], ['last', 'שם משפחה'], ...(T ? [] : [['school', 'הסניף'], ['teacher', 'המחנכת']]), ['leaderName', 'שם המנהיג'], ['quote', 'הציטוט החזק'], ['learned', 'מה למדתי ממנו']];
     if (!grade) return fail('חסר: כיתה');
     for (const [id, name] of need) if (!v(id)) return fail('חסר: ' + name);
     if (!v('text') && !$('pagePhoto').files[0]) return fail('חסר התוצר: הדביקו את הטקסט או צרפו צילום של הדף.');
     btn.disabled = true; btn.textContent = 'שולחים…';
     try {
       const body = { grade, kind, consent: $('consent').checked };
-      ['first', 'last', 'school', 'teacher', 'leaderName', 'quote', 'learned', 'title', 'text', 'word'].forEach(id => body[id] = v(id));
+      ['first', 'last', 'leaderName', 'quote', 'learned', 'title', 'text', 'word'].forEach(id => body[id] = v(id));
+      if (T) body.t = T.code; else { body.school = v('school'); body.teacher = v('teacher'); }
       const files = await pickFiles(); body.files = Object.keys(files);
       const r = await B.call('submit', body, 1), auth = { id: r.id, uploadToken: r.uploadToken };
       for (const k of body.files) {
