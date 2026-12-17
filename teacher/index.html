@@ -84,13 +84,51 @@ function login(msg) {
     <p class="muted center" style="margin-bottom:12px">מחנכת? היכנסי מהקישור האישי שקיבלת. הסיסמה – לרכזות בלבד.</p>
     <form id="lf"><label class="field">סיסמה<input class="input" type="password" id="pw" autocomplete="current-password"></label>
     <div class="err ${msg ? '' : 'hidden'}" id="lerr">${esc(msg || '')}</div>
-    <div class="btn-row"><button class="btn pink">כניסה</button></div></form></div>`;
+    <div class="btn-row"><button class="btn pink">כניסה</button></div></form>
+    <p class="center" style="margin-top:14px"><a href="#register" style="color:var(--pink);font-weight:700">מחנכת שעוד לא נרשמה? להרשמה</a></p></div>`;
   $('lf').onsubmit = async e => {
     e.preventDefault();
     try { const r = await B.call('login', { password: $('pw').value }, 1); token = r.token; me = null; sessionStorage.setItem('bidinu-teacher', token); sessionStorage.removeItem('bidinu-me'); list(); }
     catch (ex) { $('lerr').textContent = ex.message; $('lerr').classList.remove('hidden'); }
   };
 }
+
+/* ---------- הרשמה למחנכות: אחרי ההרשמה נשלחים אליה במייל שני הקישורים האישיים ---------- */
+function register() {
+  built = false; $('out').classList.add('hidden');
+  let grade = '';
+  app.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto">
+    <h2 class="h-purple center" style="margin-bottom:6px">הרשמה למחנכות</h2>
+    <p class="center" style="margin-bottom:14px">אחרי ההרשמה יישלחו אלייך במייל שני קישורים אישיים: אחד לשלוח לתלמידים, ואחד למסך שלך.</p>
+    <form id="rf" novalidate>
+      <label class="field">הסניף ${B.schoolField('rschool')}</label>
+      <div class="field" style="font-weight:700;color:var(--purple);margin-bottom:14px">כיתה
+        <div class="chips" id="rgrades">${B.grades.map(g => `<button type="button" class="chip" data-g="${g}">${g}</button>`).join('')}</div></div>
+      <label class="field">השם שלך<input class="input" id="rname" maxlength="60" autocomplete="name"></label>
+      <label class="field">המייל שלך<input class="input" type="email" id="remail" maxlength="120" autocomplete="email" style="direction:ltr;text-align:right"></label>
+      <div class="err hidden" id="rerr"></div>
+      <div class="btn-row"><button class="btn pink" id="rsub">שליחת הקישורים אליי</button></div>
+    </form>
+    <p class="center muted" style="margin-top:12px">מחנכת של כמה כיתות? נרשמים פעם לכל כיתה.</p></div>`;
+  B.fillSchools('rschool');
+  $('rgrades').onclick = e => { if (!e.target.dataset.g) return; grade = e.target.dataset.g; [...$('rgrades').children].forEach(c => c.classList.toggle('on', c === e.target)); };
+  $('rf').onsubmit = async e => {
+    e.preventDefault(); const err = $('rerr'), btn = $('rsub'); err.classList.add('hidden');
+    const fail = m => { err.textContent = m; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'שליחת הקישורים אליי'; };
+    const school = $('rschool').value, name = $('rname').value.trim(), email = $('remail').value.trim();
+    if (!school) return fail('חסר: הסניף'); if (!grade) return fail('חסר: כיתה'); if (!name) return fail('חסר: השם שלך');
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return fail('כתובת המייל לא תקינה');
+    btn.disabled = true; btn.textContent = 'שולחים…';
+    try {
+      const r = await B.call('register', { school, grade, name, email }, 1);
+      app.innerHTML = `<div class="card empty" style="max-width:560px;margin:30px auto"><img src="../assets/img/kid-thanks.png" alt="">
+        <h2 class="h-pink">${r.again ? 'שלחנו לך שוב את הקישורים' : 'נרשמת! 🎉'}</h2>
+        <p style="font-size:21px;margin-top:8px">שלחנו ל-<b style="direction:ltr;unicode-bidi:embed">${esc(email)}</b> מייל עם שני הקישורים האישיים שלך: אחד לתלמידים ואחד למסך שלך.</p>
+        <p class="muted" style="margin-top:8px">לא הגיע תוך כמה דקות? כדאי לבדוק גם בתיקיית הספאם ובקידומי מכירות.</p></div>`;
+    } catch (ex) { fail(ex.message || 'ההרשמה לא הצליחה. נסי שוב.'); }
+  };
+}
+addEventListener('hashchange', () => { if (location.hash === '#register') register(); else if (!token && !km) login(); });
 
 let built = false;
 async function list() {
@@ -180,6 +218,7 @@ function wire(s) {
 }
 
 (async () => {
+  if (location.hash === '#register') return register();
   if (!token && tkey()) { try { await keyLogin(); } catch (e) { return login(e.code === 401 ? 'הקישור האישי כבר לא תקין. בקשי קישור חדש.' : 'לא הצלחנו להתחבר. נסי לרענן את הדף.'); } }
   token ? list() : login();
 })();

@@ -267,6 +267,7 @@ async function send() {
       const school = $('school').value, list = (B.teachers[school] || []).filter(t => !t.grade || !grade || bare(t.grade) === bare(grade)).map(t => t.name);
       B.setOptions('teacher', [...new Set(list)], 'בחרו מחנכת');
       if (!school) $('teacher').options[0].textContent = 'בחרו קודם סניף';
+      else if (!list.length) $('teacher').options[0].textContent = 'עוד אין מחנכות רשומות בסניף הזה';
     };
     B.fillSchools('school').then(() => { if (!$('school')) return; $('school').addEventListener('change', refreshTeachers); refreshTeachers(); });
     $('grades').addEventListener('click', () => refreshTeachers());
