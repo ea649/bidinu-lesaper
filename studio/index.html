@@ -25,6 +25,9 @@
   .pic-box { margin: 12px auto 0; width: 210px; aspect-ratio: 9/16; border-radius: 18px; background: var(--sky-light); border: 3px dashed #9fd3e0; display: grid; place-items: center; overflow: hidden; color: #5d5690; text-align: center; font-size: 16px; padding: 8px; position: relative; }
   .pic-box.has { border-style: solid; border-color: var(--lime); padding: 8px; background: #fff; }
   .pic-box img, .pic-box canvas { width: 100%; height: 100%; object-fit: contain; }
+  .aimark { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: rgba(47,36,102,.82); color: #fff; border-radius: 999px; padding: 1px 10px; font-size: 13px; white-space: nowrap; }
+  .sent { background: var(--lime); color: var(--ink); border-radius: var(--radius); padding: 14px 18px; text-align: center; font-size: 28px; font-weight: 700; margin-bottom: 16px; }
+  .sent small { display: block; font-size: 18px; font-weight: 500; }
   .spin { width: 46px; height: 46px; border: 6px solid #cdeaf2; border-top-color: var(--pink); border-radius: 50%; animation: sp 1s linear infinite; margin: 0 auto 8px; }
   @keyframes sp { to { transform: rotate(360deg); } }
   .rec { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
@@ -66,49 +69,76 @@ const QUESTIONS = {
 const MAX_GEN = 3;      // כמה תמונות אפשר ליצור לכל שאלה
 const MAX_REC = 40;     // שניות הקלטה לכל תמונה
 
-const S = { first: '', last: '', grade: '', school: '', items: [], music: 'happy', step: 'open' };
-const track = () => (S.grade === "ג'" || S.grade === "ד'") ? 'gd' : 'hv';
+const S = { num: '', grade: '', school: '', items: [], music: 'happy', step: 'open' };
+let T = null;   // הכיתה שנכנסו אליה עם הקוד של המחנכת: {code, school, grade}
+const track = () => S.grade === "ד'" ? 'gd' : 'hv';   // כיתה ד' – השאלות של ג'–ד'
 const qs = () => QUESTIONS[track()];
-function ensureItems() { const n = qs().length; while (S.items.length < n) S.items.push({ a: '', img: null, gen: 0, narr: null, narrUrl: '' }); S.items.length = n; }
+function ensureItems() { const n = qs().length; while (S.items.length < n) S.items.push({ a: '', img: null, ai: false, gen: 0, narr: null, narrUrl: '' }); S.items.length = n; }
 
-// הטקסט נשמר רק במכשיר הזה, כדי שלא ילך לאיבוד אם הדף נסגר
-function remember() { try { localStorage.setItem('bidinu-studio', JSON.stringify({ first: S.first, last: S.last, grade: S.grade, school: S.school, music: S.music, a: S.items.map(i => i.a) })); } catch { } }
-(function recall() { try { const d = JSON.parse(localStorage.getItem('bidinu-studio') || 'null'); if (!d) return; Object.assign(S, { first: d.first || '', last: d.last || '', grade: d.grade || '', school: d.school || '', music: d.music || 'happy' }); if (S.grade) { ensureItems(); (d.a || []).forEach((a, i) => { if (S.items[i]) S.items[i].a = a; }); } } catch { } })();
+// הטקסט נשמר רק בלשונית הזאת, כדי שלא ילך לאיבוד אם הדף התרענן. אחרי "שליחה למורה" הכול נמחק.
+const DRAFT = 'bidinu-draft';
+function remember() { try { sessionStorage.setItem(DRAFT, JSON.stringify({ num: S.num, grade: S.grade, music: S.music, a: S.items.map(i => i.a) })); } catch { } }
+function recall() { try { const d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); if (!d) return; Object.assign(S, { num: d.num || '', grade: d.grade || '', music: d.music || '' }); if (S.grade) { ensureItems(); (d.a || []).forEach((a, i) => { if (S.items[i]) S.items[i].a = a; }); } } catch { } }
+function wipe() {
+  try { sessionStorage.removeItem(DRAFT); } catch { }
+  S.items.forEach(i => { if (i.narrUrl) URL.revokeObjectURL(i.narrUrl); });
+  if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = '';
+  Object.assign(S, { num: '', grade: T && T.grade || '', school: T ? T.school : '', items: [], music: 'happy' });
+}
 
-/* ---------- מסך הפתיחה ---------- */
-function openScreen() {
-  S.step = 'open';
+/* ---------- כניסה עם הקוד של המחנכת: בלי קוד הסטודיו לא נפתח ---------- */
+function codeScreen(msg) {
+  S.step = 'code';
   view.innerHTML = `
     <div class="hero">
       <img class="logo" src="../assets/img/logo.png" alt="בידינו לספר - מנהיגים יוצאים לאור">
-      <h1>ועכשיו הופכים את הסיפור לסרטון! 🎬</h1>
-      <p>ב"סטודיו בידינו לספר" הסיפורים המרתקים הופכים לסרטוני אנימציה מרהיבים - בטלפון או במחשב, בלי הרשמה, והסרטון נשמר אצלכם.</p>
+      <h1>סטודיו בידינו לספר 🎬</h1>
+      <p>הסטודיו פועל בכיתה, עם המורה. כדי להיכנס צריך את הקוד של הכיתה.</p>
+    </div>
+    <div class="spacer"></div>
+    <form class="card" id="cf">
+      <label class="field">הקוד שהמורה נתנה<input class="input" id="code" autocomplete="off" autocapitalize="off" spellcheck="false" style="direction:ltr;text-align:center;font-size:28px;letter-spacing:3px"></label>
+      <div class="err ${msg ? '' : 'hidden'}" id="err">${esc(msg || '')}</div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn pink" id="go">כניסה לסטודיו</button></div>
+    </form>`;
+  $('cf').onsubmit = async e => {
+    e.preventDefault(); const v = $('code').value.trim().toLowerCase(), m = v.match(/[?&]t=([0-9a-f]{8})/) || v.match(/^([0-9a-f]{8})$/);   // אפשר להדביק גם את הקישור
+    const fail = t => { $('err').textContent = t; $('err').classList.remove('hidden'); $('go').disabled = false; };
+    if (!m) return fail('בקוד יש 8 אותיות באנגלית וספרות. בדקו שהעתקתם את כולו.');
+    $('go').disabled = true;
+    try { T = await B.enterClass(m[1]); start(); } catch (x) { fail(x.message); }
+  };
+}
+function start() { recall(); S.school = T.school; if (T.grade && S.grade !== T.grade) { S.grade = T.grade; S.items = []; } openScreen(); }
+
+/* ---------- מסך הפתיחה ---------- */
+function openScreen(sent) {
+  S.step = 'open';
+  const draft = S.items.some(i => i.a.trim());
+  view.innerHTML = `
+    ${sent ? '<div class="sent" role="status">הסרטון נשלח למורה! 🎉<small>עכשיו תור התלמיד הבא.</small></div>' : ''}
+    <div class="hero">
+      <img class="logo" src="../assets/img/logo.png" alt="בידינו לספר - מנהיגים יוצאים לאור">
+      <h1>היום בכיתה הופכים את הסיפור של המנהיג לסרטון אנימציה!</h1>
+      <p>${esc(B.fullSchool(T.school))}${T.grade ? ' · כיתה ' + esc(T.grade) : ''}</p>
     </div>
     <div class="spacer"></div>
     <div class="card">
-      <h2 class="sec">פרטים לפתיח הסרטון</h2>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <label class="field">שם פרטי<input class="input" id="first" value="${esc(S.first)}" autocomplete="off"></label>
-        <label class="field">שם משפחה<input class="input" id="last" value="${esc(S.last)}" autocomplete="off"></label>
-      </div>
-      <div class="field" style="font-weight:700;color:var(--purple);margin-bottom:14px">כיתה
+      <label class="field">מספר תלמיד <span class="hint">(המספר שהמורה נתנה)</span><input class="input" id="num" inputmode="numeric" maxlength="3" value="${esc(S.num)}" autocomplete="off" style="font-size:28px;text-align:center"></label>
+      ${T.grade ? '' : `<div class="field" style="font-weight:700;color:var(--purple);margin-bottom:14px">כיתה
         <div class="chips" id="grades">${B.grades.map(g => `<button type="button" class="chip${S.grade === g ? ' on' : ''}" data-g="${g}">${g}</button>`).join('')}</div>
-      </div>
-      <label class="field">סניף ${B.schoolField('school')}</label>
+      </div>`}
       <div class="err hidden" id="err"></div>
-      <div class="btn-row" style="margin-top:8px"><button class="btn pink" id="go" type="button">בואו נתחיל</button></div>
+      <div class="btn-row" style="margin-top:8px"><button class="btn pink" id="go" type="button">${draft ? 'ממשיכים' : 'בואו נתחיל'}</button>
+      ${draft ? '<button class="btn ghost" id="fresh" type="button">תלמיד אחר? מתחילים מחדש</button>' : ''}</div>
     </div>`;
-  // מהקישור של המחנכת – הסניף (והכיתה) קבועים; אחרת בוחרים סניף מהרשימה
-  Promise.all([B.myTeacher(), B.loadConfig()]).then(([T]) => {
-    if (!$('school')) return;
-    if (!T) return B.setOptions('school', B.schools, 'בחרו סניף', S.school);
-    B.setOptions('school', [T.school], T.school, T.school); $('school').disabled = true;
-    if (T.grade) { S.grade = T.grade; [...$('grades').children].forEach(c => { c.classList.toggle('on', c.dataset.g === T.grade); c.disabled = c.dataset.g !== T.grade; }); }
-  });
-  $('grades').onclick = e => { const g = e.target.dataset.g; if (!g) return; S.grade = g; [...$('grades').children].forEach(c => c.classList.toggle('on', c.dataset.g === g)); };
+  $('num').oninput = () => { $('num').value = $('num').value.replace(/\D/g, ''); };
+  if ($('grades')) $('grades').onclick = e => { const g = e.target.dataset.g; if (!g) return; S.grade = g; [...$('grades').children].forEach(c => c.classList.toggle('on', c.dataset.g === g)); };
+  if ($('fresh')) $('fresh').onclick = () => { wipe(); openScreen(); };
   $('go').onclick = () => {
-    S.first = $('first').value.trim(); S.last = $('last').value.trim(); S.school = $('school').value.trim();
-    if (!S.first || !S.last || !S.grade || !S.school) { $('err').textContent = 'חסר פרט: שם פרטי, שם משפחה, כיתה וסניף.'; $('err').classList.remove('hidden'); return; }
+    S.num = $('num').value.trim();
+    const miss = !S.num ? 'חסר: מספר תלמיד. אם אין לכם מספר, שאלו את המורה.' : !S.grade ? 'חסר: כיתה.' : '';
+    if (miss) { $('err').textContent = miss; $('err').classList.remove('hidden'); return; }
     ensureItems(); remember(); questionScreen(0);
   };
 }
@@ -125,7 +155,7 @@ function questionScreen(i) {
   const list = qs(), it = S.items[i];
   view.innerHTML = header(i, list.length, `שאלה ${i + 1} מתוך ${list.length}`) + `
     <div class="q">${esc(list[i])}</div>
-    <p class="tip">כתבו במילים שלכם, כמו שסיפרו לכם בריאיון.</p>
+    <p class="tip">כתבו במילים שלכם, כמו שסיפרו לכם בריאיון. בלי שמות משפחה, כתובות וטלפונים.</p>
     <div class="card">
       <label class="field">התשובה שלי <span class="hint">(משפט אחד או שניים)</span>
         <textarea class="input" id="ans" maxlength="220">${esc(it.a)}</textarea></label>
@@ -153,7 +183,7 @@ function questionScreen(i) {
   const ans = $('ans'); ans.oninput = () => { it.a = ans.value; remember(); };
   showPic(it); showRec(it);
   $('up').onclick = () => $('file').click();
-  $('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { it.img = await fileToCanvas(f); showPic(it); } catch { picErr('לא הצלחתי לפתוח את התמונה. נסו תמונה אחרת.'); } };
+  $('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { it.img = await fileToCanvas(f); it.ai = false; showPic(it); } catch { picErr('לא הצלחתי לפתוח את התמונה. נסו תמונה אחרת.'); } };
   $('gen').onclick = () => generate(i);
   $('prev').onclick = () => i === 0 ? openScreen() : questionScreen(i - 1);
   $('next').onclick = () => {
@@ -165,7 +195,8 @@ function picErr(t) { const e = $('perr'); if (!e) return; e.textContent = t; e.c
 function showPic(it) {
   const box = $('box'); if (!box) return; box.innerHTML = ''; box.classList.toggle('has', !!it.img);
   if (it.img) { const c = document.createElement('canvas'); c.width = it.img.width; c.height = it.img.height; c.getContext('2d').drawImage(it.img, 0, 0); box.appendChild(c); }
-  else box.textContent = 'עוד אין תמונה. בלי תמונה - יופיע רקע של שבוע השפה.';
+  if (it.img && it.ai) { const m = document.createElement('span'); m.className = 'aimark'; m.textContent = 'נוצר בבינה מלאכותית'; box.appendChild(m); }
+  if (!it.img) box.textContent = 'עוד אין תמונה. בלי תמונה - יופיע רקע של שבוע השפה.';
   const g = $('gen'); if (g) { g.textContent = it.gen ? '✨ ליצור תמונה אחרת' : '✨ המערכת יוצרת תמונה'; g.disabled = it.gen >= MAX_GEN; }
 }
 function fileToCanvas(file) {
@@ -182,9 +213,9 @@ async function generate(i) {
   const box = $('box'); box.classList.remove('has'); box.innerHTML = '<div><div class="spin"></div>יוצרת תמונה…<br>זה לוקח כחצי דקה</div>';
   $('gen').disabled = true; $('up').disabled = true;
   try {
-    // לשירות נשלח רק תיאור הסצנה – בלי שם הילד, הכיתה או הסניף
-    const r = await B.call('image', { scene: qs()[i] + ' ' + it.a.trim() });
-    it.img = await dataToImage('data:image/jpeg;base64,' + r.data[0].b64_json); it.gen++;
+    // לשירות נשלח רק תיאור הסצנה. קוד הכיתה (t) נבדק בשרת שלנו ולא ממשיך ממנו לשירות התמונות
+    const r = await B.call('image', { t: T.code, scene: qs()[i] + ' ' + it.a.trim() });
+    it.img = await dataToImage('data:image/jpeg;base64,' + r.data[0].b64_json); it.ai = true; it.gen++;
   } catch (e) { picErr(e.message || 'יצירת התמונה לא הצליחה, נסו שוב.'); }
   if (S.step === i) { $('up').disabled = false; showPic(it); }
 }
@@ -266,7 +297,7 @@ async function makeScreen() {
   $('make').onclick = () => make();
 }
 function buildPlan() {
-  return BVideo.plan({ name: S.first + ' ' + S.last, grade: S.grade, school: S.school }, qs().map((q, i) => ({ q, a: S.items[i].a.trim(), img: S.items[i].img, narr: S.items[i].narr })));
+  return BVideo.plan({ school: B.fullSchool(S.school) }, qs().map((q, i) => ({ q, a: S.items[i].a.trim(), img: S.items[i].img, ai: S.items[i].ai, narr: S.items[i].narr })));
 }
 async function make() {
   const actions = $('actions'), bar = $('bar'), fill = $('fill');
@@ -276,15 +307,29 @@ async function make() {
   $('mt').textContent = 'הסרטון נוצר…'; $('ms').textContent = 'משאירים את המסך פתוח עד הסוף.';
   try {
     const music = S.music ? await BMusic.buffer(S.music) : null, pl = buildPlan();
-    const { blob, ext } = await BVideo.record({ canvas: $('cv'), plan: pl, music, onProgress: p => { fill.style.width = (p * 100).toFixed(1) + '%'; } });
+    const { blob } = await BVideo.record({ canvas: $('cv'), plan: pl, music, onProgress: p => { fill.style.width = (p * 100).toFixed(1) + '%'; } });
     if (lastUrl) URL.revokeObjectURL(lastUrl); lastUrl = URL.createObjectURL(blob);
-    $('screen').innerHTML = `<video controls playsinline src="${lastUrl}"></video>`;
+    $('screen').innerHTML = `<video controls controlslist="nodownload" disablepictureinpicture playsinline src="${lastUrl}"></video>`;
     bar.classList.add('hidden'); $('mt').textContent = 'הסרטון מוכן! 🎉';
-    $('ms').textContent = ext === 'mp4' ? 'מורידים את הסרטון, ואפשר לשלוח אותו בוואטסאפ.' : 'מורידים את הסרטון. (בדפדפן הזה הקובץ נשמר בפורמט WebM. כדי לקבל MP4 - פתחו את הסטודיו בכרום.)';
-    actions.innerHTML = `<a class="btn pink" download="בידינו לספר - ${esc(S.first + ' ' + S.last)}.${ext}" href="${lastUrl}">⬇ הורדת הסרטון</a>
-      <a class="btn lime" href="../#send">שולחים את הסיפור לאור</a>
-      <button class="btn ghost small" id="edit" type="button">עריכה</button>`;
+    $('ms').textContent = 'צופים בסרטון עד הסוף. מוכן? שולחים אותו למורה.';
+    let auth = null;   // אם השליחה נקטעה – ממשיכים את אותה שליחה, בלי לרשום את הסרטון פעמיים
+    actions.innerHTML = `<button class="btn pink" id="sendit" type="button">שליחה למורה</button><button class="btn ghost small" id="edit" type="button">עריכה</button>`;
     $('edit').onclick = () => questionScreen(0);
+    $('sendit').onclick = async () => {
+      const btn = $('sendit'); btn.disabled = true; $('edit').disabled = true; $('merr').classList.add('hidden');
+      btn.textContent = 'שולחים…'; $('ms').textContent = 'הסרטון בדרך למורה. זה יכול לקחת דקה או שתיים - לא סוגרים את הדף.';
+      try {
+        if (blob.size > 32 * 1048576) throw new Error('הסרטון ארוך מדי לשליחה. חזרו לעריכה וקצרו קצת את הקריינות.');
+        auth = auth || await B.call('submit', { t: T.code, num: S.num, grade: S.grade });
+        const id = { id: auth.id, uploadToken: auth.uploadToken };
+        await B.call('upload', Object.assign({ mime: blob.type.split(';')[0], data: await B.b64(blob) }, id), 4);
+        await B.call('done', id, 4);
+        wipe(); openScreen(true); scrollTo(0, 0);
+      } catch (x) {
+        $('merr').textContent = x.message || 'השליחה לא הצליחה. נסו שוב.'; $('merr').classList.remove('hidden');
+        btn.disabled = false; $('edit').disabled = false; btn.textContent = 'שליחה למורה'; $('ms').textContent = 'הסרטון לא נמחק. אפשר לנסות לשלוח שוב.';
+      }
+    };
   } catch (e) {
     bar.classList.add('hidden');
     if (e.message !== 'בוטל') { $('merr').textContent = e.message || 'יצירת הסרטון לא הצליחה. נסו שוב.'; $('merr').classList.remove('hidden'); }
@@ -295,7 +340,13 @@ async function make() {
   }
 }
 
-openScreen();
+// נכנסים רק עם קוד תקין. הקוד נבדק מול השרת בכל פתיחה של הדף.
+(async () => {
+  const code = B.savedCode(); if (!code) return codeScreen();
+  view.innerHTML = '<p class="center" style="padding-top:60px;font-weight:700;color:var(--purple)">נכנסים לסטודיו…</p>';
+  try { T = await B.enterClass(code); start(); }
+  catch (e) { if (e.code) B.leaveClass(); codeScreen(e.message); }
+})();
 </script>
 </body>
 </html>

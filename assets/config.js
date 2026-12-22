@@ -1,4 +1,4 @@
-// הגדרות משותפות לשלושת הכלים של "בידינו לספר".
+// הגדרות משותפות לסטודיו, לגלריה ולמסך המחנכת של "בידינו לספר".
 window.BIDINU = {
   // כתובת השרת (Google Apps Script). במחשב המקומי – שרת הבדיקות.
   // במחשב המקומי אפשר לעבוד מול השרת האמיתי: להוסיף ?prod לכתובת (נשמר עד סגירת הלשונית).
@@ -9,45 +9,13 @@ window.BIDINU = {
     return local && !prod ? '/exec' : PROD;
   })(),
 
-  // רשימת הסניפים והמחנכות מגיעה מהשרת (הלשונית "מחנכות" בגיליון). בוחרים ממנה בלבד – אין כתיבה חופשית.
-  schools: [],
-  teachers: {},
+  // 18 הסניפים, והשם הקצר של כל סניף בקישור הישיר לגלריה שלו (‎#gallery/gedera)
+  branches: [['אביטל תענ"ך', 'avital-taanach'], ['אור עקיבא', 'or-akiva'], ['אשקלון', 'ashkelon'], ['באר יעקב', 'beer-yaakov'], ['באר שבע', 'beer-sheva'], ['ביאליק', 'bialik'], ['גדרה', 'gedera'], ['גני תקווה', 'ganei-tikva'], ['חולון', 'holon'], ['חיפה', 'haifa'], ['יקנעם', 'yokneam'], ['ירושלים', 'jerusalem'], ['מגדל', 'migdal'], ['מזכרת בתיה', 'mazkeret-batya'], ['נתניה', 'netanya'], ['קרית גת', 'kiryat-gat'], ['ראשל"צ', 'rishon'], ['רמת ישי', 'ramat-yishai']],
 
   // הסרטון לדוגמה "חיילי האור יוצאים לראיין" – קישור לקובץ וידאו, כשיהיה
   sampleVideo: '',
 
-  grades: ["ג'", "ד'", "ה'", "ו'"],
-
-  // המחוון "מד האור של הכתב" – מילה במילה מהמסמך (חלק 1, סעיף 8)
-  rubric: {
-    params: ['התוכן', 'המבנה והרצף', 'השפה'],
-    columns: {
-      'gd-story': {
-        label: "ג'–ד' (סיפור)",
-        cells: [
-          'ברור מי המנהיג, מה עשה כשלקח אחריות ומה היה לו קשה. גם קורא שלא מכיר את הסיפור מבין מה קרה',
-          'הסיפור כתוב לפי הסדר: בהתחלה (מה היה לפני), פתאום (מה המנהיג החליט לעשות), אבל (מה היה קשה) ולבסוף (איך זה נגמר), בעזרת 3 מילות זמן',
-          'כתיב נכון וכותרת. פיסוק: נקודה, פסיק וסימן שאלה. התאמה במין ובמספר, וזמן עבר עקבי'
-        ]
-      },
-      'hv-article': {
-        label: "ה'–ו' כתבה",
-        cells: [
-          'הפתיח עונה על מי, מה, מתי ואיפה, והכתבה מביאה ציטוט של המנהיג שמחזק את הסיפור',
-          'כותרת, פתיח, גוף ומשפט סיום, בסדר הגיוני ובעזרת מילות קישור',
-          'משלב כתוב וענייני, בלי לשון דיבור. ציטוט בתוך מרכאות, כתיב ופיסוק נכונים והתאמה דקדוקית'
-        ]
-      },
-      'hv-story': {
-        label: "ה'–ו' סיפור",
-        cells: [
-          'ההשתלשלות מובנת, ומועשרת בתיאור חיצוני ופנימי של המנהיג: מה עשה, מה חשב ומה הרגיש',
-          'פתיחה, השתלשלות וסיום ברצף הגיוני של זמן או של סיבה ותוצאה, בעזרת מילות קישור',
-          'לשון עשירה ומדויקת עם ביטוי ציורי אחד. כתיב ופיסוק נכונים, התאמה דקדוקית וזמנים עקביים'
-        ]
-      }
-    }
-  }
+  grades: ["ד'", "ה'", "ו'"]   // הסטודיו לכיתות ד'–ו' בלבד
 };
 
 (function () {
@@ -74,49 +42,23 @@ window.BIDINU = {
     }
   };
 
-  // רשימת הסניפים והמחנכות
-  let cfg;
-  B.loadConfig = () => cfg || (cfg = B.call('config').then(c => { B.schools = c.schools || []; B.teachers = c.teachers || {}; return c; }).catch(() => ({})));
-
-  // הקישור האישי של המחנכת (?t=קוד): נשמר במכשיר, וכל התוצרים מהמכשיר הזה נשלחים אליה.
-  // הקוד יורד מהכתובת מיד, כדי שקישור שהילד משתף (למשל לסיפור) לא ישייך ילדים אחרים למחנכת הזו.
+  // קוד הכיתה (מהמחנכת): מהקישור ‎?t=קוד, או בהקלדה בסטודיו. נשמר רק עד סגירת הלשונית.
+  const ss = { get: k => { try { return sessionStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { } }, del: k => { try { sessionStorage.removeItem(k); } catch { } } };
+  try { ['bidinu-t', 'bidinu-tinfo', 'bidinu-studio'].forEach(k => localStorage.removeItem(k)); } catch { }   // שאריות מהגרסה הקודמת
   try {
     const q = new URLSearchParams(location.search), t = q.get('t');
-    if (t && /^[0-9a-f]{8}$/.test(t)) { localStorage.setItem('bidinu-t', t); localStorage.removeItem('bidinu-tinfo'); }
+    if (t && /^[0-9a-f]{8}$/i.test(t)) { ss.set('bidinu-t', t.toLowerCase()); ss.del('bidinu-class'); B.fromLink = true; }
     if (q.has('t')) { q.delete('t'); history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
   } catch { }
-  let mine;
-  // מחזיר {code, school, grade, name} או null
-  B.myTeacher = () => mine || (mine = (async () => {
-    let code; try { code = localStorage.getItem('bidinu-t'); } catch { } if (!code) return null;
-    try { const c = JSON.parse(localStorage.getItem('bidinu-tinfo') || 'null'); if (c && c.code === code) { B.call('tinfo', { t: code }).catch(e => { if (e.code === 404) B.forgetTeacher(); }); return c; } } catch { }
-    try { const r = await B.call('tinfo', { t: code }), c = { code, school: r.school, grade: r.grade, name: r.name }; try { localStorage.setItem('bidinu-tinfo', JSON.stringify(c)); } catch { } return c; }
-    catch (e) { if (e.code === 404) B.forgetTeacher(); return null; }
-  })());
-  B.forgetTeacher = () => { try { localStorage.removeItem('bidinu-t'); localStorage.removeItem('bidinu-tinfo'); } catch { } mine = Promise.resolve(null); };
+  // נכנסים עם קוד: מחזיר {code, school, grade}, או זורק שגיאה
+  B.enterClass = async code => { const r = await B.call('tinfo', { t: code }), c = { code, school: r.school, grade: r.grade }; ss.set('bidinu-t', code); ss.set('bidinu-class', JSON.stringify(c)); return c; };
+  B.savedCode = () => ss.get('bidinu-t') || '';
+  B.savedClass = () => { try { return JSON.parse(ss.get('bidinu-class') || 'null'); } catch { return null; } };
+  B.leaveClass = () => { ss.del('bidinu-t'); ss.del('bidinu-class'); };
 
-  // שדה סניף: תמיד בחירה מרשימה, אף פעם לא כתיבה חופשית
-  B.schoolField = id => '<select class="input" id="' + id + '"><option value="">טוענים את רשימת הסניפים…</option></select>';
-  B.setOptions = function (id, options, first, want) {
-    const el = document.getElementById(id); if (!el) return;
-    const was = want != null ? want : el.value;
-    el.innerHTML = '<option value="">' + (options.length ? first : 'הרשימה עוד לא מוכנה') + '</option>';
-    options.forEach(n => { const o = document.createElement('option'); o.textContent = n; el.appendChild(o); });
-    if (options.includes(was)) el.value = was;
-  };
-  B.fillSchools = (id, want) => B.loadConfig().then(() => B.setOptions(id, B.schools, 'בחרו סניף', want));
+  // "גדרה" ← "שלהבות חב"ד גדרה"
+  B.fullSchool = s => /^שלהבות/.test(s) ? s : 'שלהבות חב"ד ' + s;
 
   // קובץ → base64 (בלי הקידומת)
   B.b64 = blob => new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = () => bad(new Error('לא הצלחנו לקרוא את הקובץ.')); r.readAsDataURL(blob); });
-  // תמונה מהטלפון מוקטנת לפני ההעלאה (עד 2000 פיקסלים), כדי שתעלה מהר
-  B.shrink = file => new Promise((ok, bad) => {
-    const im = new Image(), url = URL.createObjectURL(file);
-    im.onload = () => {
-      const s = Math.min(1, 2000 / Math.max(im.width, im.height)), c = document.createElement('canvas');
-      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
-      const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url); c.toBlob(b => b ? ok(b) : bad(new Error('לא הצלחנו לקרוא את התמונה.')), 'image/jpeg', 0.86);
-    };
-    im.onerror = () => bad(new Error('לא הצלחנו לפתוח את התמונה. נסו תמונה אחרת.')); im.src = url;
-  });
 })();

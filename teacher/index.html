@@ -11,24 +11,14 @@
   .item summary::-webkit-details-marker { display: none; }
   .item summary b { font-size: 22px; color: var(--purple); }
   .tag { border-radius: 999px; padding: 2px 14px; font-size: 15px; font-weight: 700; color: #fff; background: var(--turq); margin-inline-start: auto; }
-  .tag.approved { background: var(--lime-dark); } .tag.returned { background: var(--pink); }
+  .tag.approved { background: var(--lime-dark); } .tag.rejected { background: var(--pink); } .tag.hidden-g { background: var(--purple); }
   .body { margin-top: 14px; border-top: 2px dashed #bfe3ec; padding-top: 14px; }
-  .text { white-space: pre-wrap; background: var(--sky-light); border-radius: 16px; padding: 14px 16px; line-height: 1.6; }
-  .body img.page { margin-top: 10px; max-height: 520px; width: auto; max-width: 100%; }
-  .body video { width: min(260px, 100%); margin-top: 8px; }
-  .rub { width: 100%; border-collapse: separate; border-spacing: 0 8px; margin-top: 8px; }
-  .rub th { background: var(--turq); color: #fff; border-radius: 0 14px 14px 0; padding: 8px 10px; width: 110px; font-size: 17px; }
-  .rub td { background: var(--sky-light); padding: 8px 12px; font-size: 16px; }
-  .rub td.fl { border-radius: 14px 0 0 14px; white-space: nowrap; width: 132px; text-align: center; }
-  .flame { border: 0; background: none; cursor: pointer; font-size: 28px; padding: 0 2px; filter: grayscale(1); opacity: .35; }
-  .flame.on { filter: none; opacity: 1; }
-  .total { font-size: 24px; font-weight: 700; color: var(--purple); text-align: center; margin: 6px 0; }
-  .total.ok { color: var(--lime-dark); }
+  .body video { width: min(300px, 100%); margin: 0 auto; display: block; border-radius: 14px; }
+  .ask { background: var(--sky-light); border-radius: 16px; padding: 12px 16px; margin: 12px 0; }
+  .ask .chips { margin-top: 8px; }
   .check { display: flex; gap: 10px; align-items: center; font-weight: 700; color: var(--purple); margin: 10px 0; }
   .check input { width: 24px; height: 24px; accent-color: var(--pink); }
   .err { color: #b7124a; font-weight: 700; text-align: center; margin-top: 8px; }
-  .meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 16px; margin-bottom: 12px; }
-  .meta span b { color: var(--turq-dark); }
   .filters { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
   .filters .input { margin: 0; flex: 1; min-width: 170px; }
 </style>
@@ -57,14 +47,14 @@ if (km) {
 const tkey = () => { try { return localStorage.getItem('bidinu-tkey') || ''; } catch { return ''; } };
 async function keyLogin() {
   const r = await B.call('tlogin', { k: tkey() }, 2);
-  token = r.token; me = { name: r.name, school: r.school, grade: r.grade, studentLink: r.studentLink };
+  token = r.token; me = { name: r.name, school: r.school, grade: r.grade, code: r.code, studioLink: r.studioLink };
   sessionStorage.setItem('bidinu-teacher', token); sessionStorage.setItem('bidinu-me', JSON.stringify(me));
 }
 function logout() {
   token = ''; me = null; sessionStorage.removeItem('bidinu-teacher'); sessionStorage.removeItem('bidinu-me');
   try { localStorage.removeItem('bidinu-tkey'); } catch { } login();
 }
-const STATUS = { pending: 'ממתין לבדיקה', approved: 'אושר', returned: 'הוחזר עם משוב' };
+const STATUS = { pending: 'ממתין לאישור', approved: 'בגלריה', rejected: 'לא לפרסום', hidden: 'הוסתר מהגלריה' };
 
 async function api(action, data) {
   try { return await B.call(action, Object.assign({ token }, data), action === 'review' ? 1 : 3); }
@@ -79,13 +69,31 @@ async function api(action, data) {
 function login(msg) {
   $('out').classList.add('hidden');
   built = false;
-  app.innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
+  app.innerHTML = `<div class="card" style="max-width:460px;margin:30px auto">
     <h2 class="h-purple center" style="margin-bottom:6px">כניסה למחנכות</h2>
-    <p class="muted center" style="margin-bottom:12px">מחנכת? היכנסי מהקישור האישי שקיבלת. הסיסמה – לרכזות בלבד.</p>
-    <form id="lf"><label class="field">סיסמה<input class="input" type="password" id="pw" autocomplete="current-password"></label>
-    <div class="err ${msg ? '' : 'hidden'}" id="lerr">${esc(msg || '')}</div>
-    <div class="btn-row"><button class="btn pink">כניסה</button></div></form>
-    <p class="center" style="margin-top:14px"><a href="#register" style="color:var(--pink);font-weight:700">מחנכת שעוד לא נרשמה? להרשמה</a></p></div>`;
+    <p class="center" style="margin-bottom:12px">כותבים את המייל, ומקבלים אליו קישור כניסה אישי.</p>
+    <form id="mf" novalidate><label class="field">המייל שלך<input class="input" type="email" id="email" maxlength="120" autocomplete="email" style="direction:ltr;text-align:right"></label>
+    <div class="err ${msg ? '' : 'hidden'}" id="merr">${esc(msg || '')}</div>
+    <div class="btn-row"><button class="btn pink" id="msub">שלחו לי קישור כניסה</button></div></form>
+    <details style="margin-top:20px"><summary class="muted center" style="cursor:pointer">כניסה לרכזות</summary>
+    <form id="lf" style="margin-top:10px"><label class="field">סיסמה<input class="input" type="password" id="pw" autocomplete="current-password"></label>
+    <div class="err hidden" id="lerr"></div>
+    <div class="btn-row"><button class="btn small">כניסה</button></div></form></details></div>`;
+  $('mf').onsubmit = async e => {
+    e.preventDefault(); const email = $('email').value.trim(), btn = $('msub');
+    const fail = m => { $('merr').textContent = m; $('merr').classList.remove('hidden'); btn.disabled = false; btn.textContent = 'שלחו לי קישור כניסה'; };
+    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return fail('כתובת המייל לא תקינה');
+    btn.disabled = true; btn.textContent = 'שולחים…';
+    try {
+      await B.call('tlink', { email }, 1);
+      app.innerHTML = `<div class="card empty center" style="max-width:560px;margin:30px auto"><img src="../assets/img/kid-hello.png" alt="" style="height:190px;margin:0 auto 10px">
+        <h2 class="h-pink">בדקי את המייל</h2>
+        <p style="font-size:21px;margin-top:8px">אם <b style="direction:ltr;unicode-bidi:embed">${esc(email)}</b> נמצא ברשימת המחנכות, נשלח אליו עכשיו קישור כניסה אישי.</p>
+        <p class="muted" style="margin-top:8px">לא הגיע תוך כמה דקות? בדקי בתיקיית הספאם, או פני לרכזת כדי לוודא שהמייל שלך ברשימה.</p>
+        <div class="spacer"></div><button class="btn small ghost" type="button" id="again">חזרה</button></div>`;
+      $('again').onclick = () => login();
+    } catch (ex) { fail(ex.message); }
+  };
   $('lf').onsubmit = async e => {
     e.preventDefault();
     try { const r = await B.call('login', { password: $('pw').value }, 1); token = r.token; me = null; sessionStorage.setItem('bidinu-teacher', token); sessionStorage.removeItem('bidinu-me'); list(); }
@@ -93,132 +101,81 @@ function login(msg) {
   };
 }
 
-/* ---------- הרשמה למחנכות: אחרי ההרשמה נשלחים אליה במייל שני הקישורים האישיים ---------- */
-function register() {
-  built = false; $('out').classList.add('hidden');
-  let grade = '';
-  app.innerHTML = `<div class="card" style="max-width:520px;margin:30px auto">
-    <h2 class="h-purple center" style="margin-bottom:6px">הרשמה למחנכות</h2>
-    <p class="center" style="margin-bottom:14px">אחרי ההרשמה יישלחו אלייך במייל שני קישורים אישיים: אחד לשלוח לתלמידים, ואחד למסך שלך.</p>
-    <form id="rf" novalidate>
-      <label class="field">הסניף ${B.schoolField('rschool')}</label>
-      <div class="field" style="font-weight:700;color:var(--purple);margin-bottom:14px">כיתה
-        <div class="chips" id="rgrades">${B.grades.map(g => `<button type="button" class="chip" data-g="${g}">${g}</button>`).join('')}</div></div>
-      <label class="field">השם שלך<input class="input" id="rname" maxlength="60" autocomplete="name"></label>
-      <label class="field">המייל שלך<input class="input" type="email" id="remail" maxlength="120" autocomplete="email" style="direction:ltr;text-align:right"></label>
-      <div class="err hidden" id="rerr"></div>
-      <div class="btn-row"><button class="btn pink" id="rsub">שליחת הקישורים אליי</button></div>
-    </form>
-    <p class="center muted" style="margin-top:12px">מחנכת של כמה כיתות? נרשמים פעם לכל כיתה.</p></div>`;
-  B.fillSchools('rschool');
-  $('rgrades').onclick = e => { if (!e.target.dataset.g) return; grade = e.target.dataset.g; [...$('rgrades').children].forEach(c => c.classList.toggle('on', c === e.target)); };
-  $('rf').onsubmit = async e => {
-    e.preventDefault(); const err = $('rerr'), btn = $('rsub'); err.classList.add('hidden');
-    const fail = m => { err.textContent = m; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = 'שליחת הקישורים אליי'; };
-    const school = $('rschool').value, name = $('rname').value.trim(), email = $('remail').value.trim();
-    if (!school) return fail('חסר: הסניף'); if (!grade) return fail('חסר: כיתה'); if (!name) return fail('חסר: השם שלך');
-    if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) return fail('כתובת המייל לא תקינה');
-    btn.disabled = true; btn.textContent = 'שולחים…';
-    try {
-      const r = await B.call('register', { school, grade, name, email }, 1);
-      app.innerHTML = `<div class="card empty" style="max-width:560px;margin:30px auto"><img src="../assets/img/kid-thanks.png" alt="">
-        <h2 class="h-pink">${r.again ? 'שלחנו לך שוב את הקישורים' : 'נרשמת! 🎉'}</h2>
-        <p style="font-size:21px;margin-top:8px">שלחנו ל-<b style="direction:ltr;unicode-bidi:embed">${esc(email)}</b> מייל עם שני הקישורים האישיים שלך: אחד לתלמידים ואחד למסך שלך.</p>
-        <p class="muted" style="margin-top:8px">לא הגיע תוך כמה דקות? כדאי לבדוק גם בתיקיית הספאם ובקידומי מכירות.</p></div>`;
-    } catch (ex) { fail(ex.message || 'ההרשמה לא הצליחה. נסי שוב.'); }
-  };
-}
-addEventListener('hashchange', () => { if (location.hash === '#register') register(); else if (!token && !km) login(); });
-
 let built = false;
 async function list() {
   if (!token) return login();
   $('out').classList.remove('hidden'); $('out').onclick = e => { e.preventDefault(); logout(); };
-  if (!built) { built = true; app.innerHTML = `<div class="title-bar">${me ? 'התוצרים שנשלחו מהכיתה שלי' : 'כל התוצרים שנשלחו'}</div>
-    ${me ? `<div class="card" style="margin-top:14px"><p style="font-size:21px;color:var(--purple);font-weight:700">${esc(me.name)} · ${esc(me.school)}${me.grade ? ' · כיתה ' + esc(me.grade) : ''}</p>
-      <p style="margin:6px 0">הקישור לשליחה לתלמידים שלך – כל מה שישלחו ממנו מגיע ישר אלייך:</p>
-      <div class="btn-row" style="justify-content:flex-start"><input class="input" id="slink" readonly value="${esc(me.studentLink)}" style="flex:1;min-width:220px;direction:ltr;margin:0"><button class="btn small lime" id="scopy" type="button">העתקה</button></div>
-      <p class="muted" style="margin-top:6px">הקישור לדף הזה אישי שלך – לא להעביר לתלמידים.</p></div>` : ''}
+  if (!built) {
+    built = true; const br = me && B.branches.find(b => b[0] === me.school), glink = br ? new URL('../#gallery/' + br[1], location.href).href : '';
+    app.innerHTML = `<div class="title-bar">${me ? 'הסרטונים של הכיתה שלי' : 'כל הסרטונים'}</div>
+    ${me ? `<div class="card" style="margin-top:14px"><p style="font-size:21px;color:var(--purple);font-weight:700">${esc(me.name)} · ${esc(B.fullSchool(me.school))}${me.grade ? ' · כיתה ' + esc(me.grade) : ''}</p>
+      <p style="margin:6px 0">קוד הכיתה לסטודיו: <b style="direction:ltr;unicode-bidi:embed;font-size:24px;letter-spacing:2px;color:var(--pink)">${esc(me.code)}</b></p>
+      <div class="btn-row" style="justify-content:flex-start"><button class="btn small lime" type="button" data-copy="${esc(me.studioLink)}">העתקת הקישור לסטודיו</button>${glink ? `<button class="btn small ghost" type="button" data-copy="${esc(glink)}">העתקת הקישור לגלריה של הסניף (להורים)</button>` : ''}</div>
+      <p class="muted" style="margin-top:8px">הסטודיו פועל בכיתה בלבד, בהפעלתך. נותנים לכל תלמיד מספר, והוא כותב רק אותו - בלי שם. הקישור לדף הזה אישי שלך, לא להעביר לתלמידים.</p></div>` : ''}
     <div class="filters">
-      <input class="input${me ? ' hidden' : ''}" id="fschool" placeholder="סניף" value="${esc(sessionStorage.getItem('bt-school') || '')}">
-      <input class="input${me ? ' hidden' : ''}" id="fteacher" placeholder="שם המחנכת" value="${esc(sessionStorage.getItem('bt-teacher') || '')}">
-      <select class="input" id="fstatus"><option value="pending">ממתינים לבדיקה</option><option value="">הכול</option><option value="approved">אושרו</option><option value="returned">הוחזרו</option></select>
+      <input class="input${me ? ' hidden' : ''}" id="fschool" placeholder="סניף">
+      <input class="input${me ? ' hidden' : ''}" id="fteacher" placeholder="שם המחנכת">
+      <input class="input" id="fnum" placeholder="מספר תלמיד" inputmode="numeric">
+      <select class="input" id="fstatus"><option value="pending">ממתינים לאישור</option><option value="">הכול</option><option value="approved">בגלריה</option><option value="rejected">לא לפרסום</option><option value="hidden">הוסתרו מהגלריה</option></select>
     </div>
-    <p class="muted">תוצר עולה לגלריה מ-6 שלהבות ומעלה. תוצר בלי סימון "המנהיג הסכים" עולה בלי שם ובלי תמונה של המנהיג.</p>
-    <div class="spacer"></div><div id="items"></div>`;
-    let timer; ['fschool', 'fteacher', 'fstatus'].forEach(id => $(id).oninput = () => { clearTimeout(timer); timer = setTimeout(list, 400); });
-    if ($('scopy')) $('scopy').onclick = async () => { try { await navigator.clipboard.writeText(me.studentLink); $('scopy').textContent = 'הועתק ✓'; } catch { $('slink').select(); } };
+    <div id="items"><p class="center muted">טוענים…</p></div>`;
+    ['fschool', 'fteacher', 'fnum', 'fstatus'].forEach(id => $(id).oninput = show);
+    app.querySelectorAll('[data-copy]').forEach(b => { const t = b.textContent; b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = 'הועתק ✓'; setTimeout(() => b.textContent = t, 2000); } catch { prompt('העתיקי את הקישור:', b.dataset.copy); } }; });
+    const open = location.hash.slice(1); if (/^s[0-9a-f]{18}$/.test(open)) $('fstatus').value = '';   // נכנסו מהמייל לסרטון מסוים
   }
-  const sc = me ? '' : $('fschool').value.trim(), te = me ? '' : $('fteacher').value.trim(), st = $('fstatus').value;
-  sessionStorage.setItem('bt-school', sc); sessionStorage.setItem('bt-teacher', te);
-  try { items = (await api('tlist', { school: sc, teacher: te, status: st })).items; }
-  catch (ex) { if (ex.message !== 'login') $('items').innerHTML = '<div class="card center err">לא הצלחנו לטעון את התוצרים. נסי לרענן את הדף.</div>'; return; }
-  $('items').innerHTML = items.length ? items.map(view).join('') : '<div class="card center">אין כרגע תוצרים להצגה.</div>';
-  items.forEach(wire);
-  const open = location.hash.slice(1); if (open && $('d-' + open)) { $('d-' + open).open = true; $('d-' + open).scrollIntoView(); }
+  try { items = (await api('tlist')).items; }
+  catch (ex) { if (ex.message !== 'login') $('items').innerHTML = '<div class="card center err">לא הצלחנו לטעון את הסרטונים. נסי לרענן את הדף.</div>'; return; }
+  show();
+  const open = location.hash.slice(1), d = open && $('d-' + open); if (d) { d.open = true; d.scrollIntoView(); }
+}
+function show() {
+  const v = id => $(id).value.trim(), st = v('fstatus');
+  const l = items.filter(s => (!st || s.status === st) && (!v('fnum') || s.num === String(+v('fnum'))) && (me || (s.school.includes(v('fschool')) && s.teacher.includes(v('fteacher')))))
+    .sort((a, b) => me ? a.num - b.num : 0);
+  $('items').innerHTML = l.length ? l.map(view).join('') : '<div class="card center">אין כאן סרטונים כרגע.</div>';
+  l.forEach(wire);
 }
 function view(s) {
-  const col = B.rubric.columns[s.kind] || B.rubric.columns['gd-story'], done = s.status !== 'pending', sc = (s.review && s.review.scores) || [];
+  const when = new Date(s.createdAt).toLocaleString('he-IL', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   return `<details class="card item" id="d-${s.id}">
-    <summary><b>${esc(s.first)} ${esc(s.last)}</b><span>כיתה ${esc(s.grade)} · ${esc(s.school)}</span><span class="tag ${s.status}">${STATUS[s.status]}</span></summary>
+    <summary><b>תלמיד מספר ${esc(s.num)}</b><span>${me ? '' : esc(s.school) + ' · ' + esc(s.teacher) + ' · '}כיתה ${esc(s.grade)} · ${when}</span><span class="tag ${s.status === 'hidden' ? 'hidden-g' : s.status}">${STATUS[s.status]}</span></summary>
     <div class="body">
-      <div class="meta">
-        ${me ? '' : `<span><b>המחנכת:</b> ${esc(s.teacher)}</span>`}
-        <span><b>המנהיג:</b> ${esc(s.leaderName)}</span>
-        <span><b>המנהיג הסכים לשם ולתמונה:</b> ${s.consent ? 'כן' : 'לא'}</span>
-        ${s.word ? `<span><b>המילה של המנהיג:</b> ${esc(s.word)}</span>` : ''}
-        <span><b>הציטוט החזק:</b> ${esc(s.quote)}</span>
-        <span><b>מה למדתי ממנו:</b> ${esc(s.learned)}</span>
-      </div>
-      ${s.title ? `<h3 class="h-purple" style="margin-bottom:6px">${esc(s.title)}</h3>` : ''}
-      ${s.text ? `<div class="text">${esc(s.text)}</div>` : ''}
-      ${s.hasPage ? `<img class="page" data-kind="page" alt="צילום של הדף">` : ''}
-      ${s.hasLeader ? `<p class="muted" style="margin-top:10px">תמונה של המנהיג:</p><img class="page" style="max-height:220px" data-kind="leader" alt="">` : ''}
-
-      <h3 class="h-purple" style="margin-top:18px">המחוון "מד האור של הכתב" <span class="muted" style="font-weight:400">· ${col.label}</span></h3>
-      <table class="rub">${B.rubric.params.map((p, i) => `<tr><th>${p}</th><td>${col.cells[i]}</td>
-        <td class="fl" data-p="${i}">${[1, 2, 3].map(n => `<button type="button" class="flame${(sc[i] || 0) >= n ? ' on' : ''}" data-n="${n}" aria-label="${n} שלהבות" ${done ? 'disabled' : ''}>🔥</button>`).join('')}</td></tr>`).join('')}</table>
-      <div class="total" id="t-${s.id}"></div>
-
-      ${s.hasVideo ? `<h3 class="h-purple" style="margin-top:12px">הסרטון</h3><p class="muted" id="vl-${s.id}">הסרטון נטען…</p><video controls playsinline data-kind="video"></video>
-        <label class="check"><input type="checkbox" id="v-${s.id}" ${s.review && s.review.videoApproved ? 'checked' : ''} ${done ? 'disabled' : ''}>צפיתי בסרטון, ואני מאשרת אותו</label>` : ''}
-
-      ${done ? `<p class="center" style="margin-top:10px"><b>${STATUS[s.status]}</b>${s.review && s.review.feedback ? ' · ' + esc(s.review.feedback) : ''}</p>` : `
-      <label class="field" style="margin-top:12px">משפט משוב אחד <span class="hint">(כשמחזירים לילד)</span><input class="input" id="f-${s.id}" maxlength="300"></label>
+      <p class="muted center" id="vl-${s.id}">הסרטון נטען…</p><video controls playsinline class="hidden" id="vid-${s.id}"></video>
+      ${s.status === 'approved' ? `<div class="err hidden" id="e-${s.id}"></div>
+      <p class="center" style="margin:14px 0 10px">הסרטון מופיע בגלריה, עם שם הסניף בלבד. הורה מבקש להוריד?</p>
+      <div class="btn-row"><button class="btn ghost" type="button" data-do="hide">הסתרה מהגלריה</button></div>` : `
+      <label class="check"><input type="checkbox" id="p-${s.id}"><span>יש אישור הורים לפרסום <span class="muted" style="font-weight:400">(חובה)</span></span></label>
+      <div class="ask"><b style="color:var(--purple)">המרואיין מופיע בסרטון, בתמונה או בקול?</b>
+        <div class="chips" id="i-${s.id}"><button type="button" class="chip" data-i="no">לא</button><button type="button" class="chip" data-i="yes">כן</button></div>
+        <label class="check hidden" id="cb-${s.id}" style="margin-bottom:0"><input type="checkbox" id="c-${s.id}"><span>יש הסכמה של המרואיין</span></label></div>
       <div class="err hidden" id="e-${s.id}"></div>
-      <div class="btn-row"><button class="btn lime" type="button" id="a-${s.id}">מאשרת</button><button class="btn ghost" type="button" id="r-${s.id}">מחזירה עם משוב</button></div>`}
+      <div class="btn-row" style="margin-top:14px"><button class="btn lime" type="button" data-do="approve" disabled>אישור והעלאה לגלריה</button>${s.status === 'pending' ? '<button class="btn ghost" type="button" data-do="reject">לא לפרסום</button>' : ''}</div>`}
     </div></details>`;
 }
 function wire(s) {
-  const box = $('d-' + s.id);
-  // הקבצים של תוצר שעוד לא אושר נטענים רק למחנכת מחוברת, כשפותחים את התוצר
-  const loadMedia = () => box.querySelectorAll('[data-kind]').forEach(async el => {
-    const kind = el.dataset.kind; el.removeAttribute('data-kind');
-    try { const r = await api('tfile', { id: s.id, kind }); el.src = URL.createObjectURL(await (await fetch('data:' + r.mime + ';base64,' + r.data)).blob()); } catch { }
-    if (kind === 'video' && $('vl-' + s.id)) $('vl-' + s.id).remove();
+  const box = $('d-' + s.id), btns = [...box.querySelectorAll('[data-do]')], yes = btns.find(b => b.dataset.do === 'approve'); let loaded = false, who = '';
+  // הסרטון נטען רק למחנכת מחוברת, כשפותחים אותו
+  box.addEventListener('toggle', async () => {
+    if (!box.open || loaded) return; loaded = true;
+    try { const r = await api('tfile', { id: s.id }), v = $('vid-' + s.id); v.src = URL.createObjectURL(await (await fetch('data:' + r.mime + ';base64,' + r.data)).blob()); v.classList.remove('hidden'); $('vl-' + s.id).remove(); }
+    catch { loaded = false; if ($('vl-' + s.id)) $('vl-' + s.id).textContent = 'הסרטון לא נטען. סגרי ופתחי שוב.'; }
   });
-  box.addEventListener('toggle', () => { if (box.open) loadMedia(); });
-  const scores = ((s.review && s.review.scores) || [0, 0, 0]).slice();
-  const total = () => { const t = scores.reduce((a, c) => a + c, 0), el = $('t-' + s.id); el.textContent = `${t} שלהבות מתוך 9`; el.classList.toggle('ok', t >= 6); return t; };
-  total();
-  if (s.status !== 'pending') return;
-  box.querySelectorAll('.fl').forEach(td => td.onclick = e => {
-    const n = +e.target.dataset.n; if (!n) return; scores[+td.dataset.p] = n;
-    td.querySelectorAll('.flame').forEach(f => f.classList.toggle('on', +f.dataset.n <= n)); total();
-  });
-  const act = async decision => {
-    const err = $('e-' + s.id); err.classList.add('hidden');
+  // כפתור האישור נפתח רק אחרי שכל הסימונים מולאו (וגם השרת בודק אותם)
+  const check = () => { if (yes) yes.disabled = !($('p-' + s.id).checked && (who === 'no' || (who === 'yes' && $('c-' + s.id).checked))); };
+  if (yes) {
+    $('p-' + s.id).onchange = $('c-' + s.id).onchange = check;
+    $('i-' + s.id).onclick = e => { if (!e.target.dataset.i) return; who = e.target.dataset.i; [...$('i-' + s.id).children].forEach(b => b.classList.toggle('on', b === e.target)); $('cb-' + s.id).classList.toggle('hidden', who !== 'yes'); check(); };
+  }
+  btns.forEach(b => b.onclick = async () => {
+    const err = $('e-' + s.id), t = b.textContent; err.classList.add('hidden'); btns.forEach(x => x.disabled = true); b.textContent = 'רגע…';
     try {
-      await api('review', { id: s.id, decision, scores, videoApproved: $('v-' + s.id) ? $('v-' + s.id).checked : false, feedback: $('f-' + s.id).value.trim() });
-      location.hash = ''; list();
-    } catch (ex) { if (ex.message !== 'login') { err.textContent = ex.message; err.classList.remove('hidden'); } }
-  };
-  $('a-' + s.id).onclick = () => act('approve');
-  $('r-' + s.id).onclick = () => act('return');
+      await api('review', Object.assign({ id: s.id, decision: b.dataset.do }, yes ? { parents: $('p-' + s.id).checked, interviewee: who, intervieweeOk: $('c-' + s.id).checked } : {}));
+      if (location.hash) history.replaceState(null, '', location.pathname); list();
+    } catch (ex) { if (ex.message !== 'login') { err.textContent = ex.message; err.classList.remove('hidden'); b.textContent = t; btns.forEach(x => x.disabled = false); check(); } }
+  });
 }
 
 (async () => {
-  if (location.hash === '#register') return register();
   if (!token && tkey()) { try { await keyLogin(); } catch (e) { return login(e.code === 401 ? 'הקישור האישי כבר לא תקין. בקשי קישור חדש.' : 'לא הצלחנו להתחבר. נסי לרענן את הדף.'); } }
   token ? list() : login();
 })();

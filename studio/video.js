@@ -1,5 +1,5 @@
 // מנוע הסרטון של "סטודיו בידינו לספר": מצייר סרטון אנכי 1080×1920 על קנבס ומקליט אותו לקובץ.
-// מבנה: פתיח (לוגו, שם, כיתה, סניף) ← תמונה לכל שאלה (כיתובים מונפשים, קריינות, מוזיקה) ← שלושה מסכי סיום.
+// מבנה: פתיח (לוגו ושם הסניף, בלי פרטים של הילד) ← תמונה לכל שאלה (כיתובים מונפשים, קריינות, מוזיקה) ← שלושה מסכי סיום.
 //   BVideo.plan(details, scenes)                         → {parts, total}
 //   BVideo.frame(ctx, plan, t)                           → מצייר את הרגע t (לתצוגה מקדימה)
 //   BVideo.record({canvas, plan, music, onProgress})     → Promise<{blob, ext}>
@@ -15,6 +15,7 @@
   const END_TEXT = "מנהיגות לא שמורה לבעלי תפקיד. היא מתחילה ברגע שאדם שם לב למה שחסר, או למישהו שזקוק לעזרה, ובוחר לקחת אחריות - ולהשתמש בכישרון ובכוחות שנתן לו ה' כדי לעזור, בלי לחכות שמישהו אחר יעשה זאת.";
   const QUOTE = '"בִּמְקוֹם שֶׁאֵין אֲנָשִׁים, הִשְׁתַּדֵּל לִהְיוֹת אִישׁ"';
   const QUOTE_SRC = '(פרקי אבות ב, ה)';
+  const AI_MARK = 'נוצר בבינה מלאכותית';
   const FOOTER = 'שלהבות חב"ד מובילים בחדשנות פדגוגית';
 
   const art = {};
@@ -93,21 +94,14 @@
     // הדמות עם הנורה – עולה מלמטה
     // כל הדמות בתוך המסך (לא נחתכת למטה); הכרטיסים של השם לא עולים עליה
     if (art.mic) { const p = outCubic(clamp((t - 0.7) / 0.7)), h = 540, w = h * art.mic.width / art.mic.height; ctx.globalAlpha = clamp(p * 1.5); ctx.drawImage(art.mic, 40, H - h - 40 + (1 - p) * 120, w, h); ctx.globalAlpha = 1; }
-    // שם הילד
+    // שם הסניף
     const p1 = clamp((t - 1.1) / 0.5);
     if (p1 > 0) {
-      const L = fit(pt.name, 700, F, 600, 2, [100, 86, 72, 60]); const lh = L.size * 1.12, bw = Math.max(L.maxLine + 110, 420), bhh = L.lines.length * lh + 64, x = W - 70 - bw, y = 1010;
+      const L = fit(pt.school, 700, F, 600, 2, [100, 86, 72, 60]); const lh = L.size * 1.12, bw = Math.max(L.maxLine + 110, 420), bhh = L.lines.length * lh + 64, x = W - 70 - bw, y = 1010;
       ctx.save(); ctx.globalAlpha = clamp(p1 * 2); ctx.translate(x + bw / 2, y + bhh / 2); ctx.scale(outBack(p1), outBack(p1));
       ctx.fillStyle = 'rgba(7,120,150,.2)'; rr(ctx, -bw / 2, -bhh / 2 + 12, bw, bhh, 44); ctx.fill();
       ctx.fillStyle = '#fff'; rr(ctx, -bw / 2, -bhh / 2, bw, bhh, 44); ctx.fill(); ctx.restore();
       drawWords(ctx, L, x + bw / 2, y + 32 - L.size * 0.06, lh, C.purple, t, 1.35, 0.22);
-      // כיתה וסניף
-      const p2 = clamp((t - 2.1) / 0.5);
-      if (p2 > 0) {
-        const L2 = fit(pt.sub, 500, F, 480, 3, [54, 48, 42]); const lh2 = L2.size * 1.18, bw2 = L2.maxLine + 90, bh2 = L2.lines.length * lh2 + 40, x2 = W - 70 - bw2, y2 = y + bhh + 34;
-        ctx.save(); ctx.globalAlpha = clamp(p2 * 2); ctx.translate(x2 + bw2 / 2, y2 + bh2 / 2); ctx.scale(outBack(p2), outBack(p2)); ctx.fillStyle = C.turq; rr(ctx, -bw2 / 2, -bh2 / 2, bw2, bh2, bh2 / 2 > 60 ? 50 : bh2 / 2); ctx.fill(); ctx.restore();
-        drawWords(ctx, L2, x2 + bw2 / 2, y2 + 20 - L2.size * 0.06, lh2, '#fff', t, 2.3, 0.16);
-      }
     }
   }
 
@@ -141,6 +135,11 @@
       g = ctx.createLinearGradient(0, H - 900, 0, H); g.addColorStop(0, 'rgba(47,36,102,0)'); g.addColorStop(1, 'rgba(47,36,102,.55)'); ctx.fillStyle = g; ctx.fillRect(0, H - 900, W, 900);
     }
     if (art.logo) { const w = 250, h = w * art.logo.height / art.logo.width; ctx.drawImage(art.logo, 30, 26, w, h); }
+    if (pt.ai) {   // סימון חובה על כל תמונה שנוצרה, לאורך כל התמונה
+      ctx.save(); ctx.font = `500 40px ${F}`; ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const w = ctx.measureText(AI_MARK).width + 64, y = H - 190; ctx.fillStyle = 'rgba(47,36,102,.82)'; rr(ctx, W / 2 - w / 2, y, w, 72, 36); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(AI_MARK, W / 2, y + 34); ctx.restore();
+    }
     // השאלה – בפס טורקיז למעלה
     const Q = pt.Q, qlh = Q.size * 1.2, qw = Math.max(Q.maxLine + 100, 360), qh = Q.lines.length * qlh + 52, qy = 250, pq = clamp((t - 0.1) / 0.45);
     if (pq > 0) {
@@ -195,14 +194,14 @@
   /* ---------- תכנון ציר הזמן ---------- */
   function plan(details, scenes) {
     const parts = [];
-    parts.push({ type: 'intro', dur: 4.8, name: details.name, sub: ['כיתה ' + details.grade, details.school].filter(Boolean).join(' · ') });
+    parts.push({ type: 'intro', dur: 4.8, school: details.school });
     scenes.forEach((s, i) => {
       const Q = fit(s.q, 700, F, W - 250, 4, [64, 56, 50, 44]);
       const A = fit(s.a, 500, F, W - 230, 8, [62, 56, 50, 44, 40, 36]);
       const tA = 0.4 + Q.count * 0.16 + 0.55;
       const read = tA + 0.3 + A.count * 0.26 + 2.4;
       const narrDur = s.narr ? s.narr.duration : 0;
-      parts.push({ type: 'q', idx: i, img: s.img || null, narr: s.narr || null, Q, A, tA, dur: Math.max(5.5, read, narrDur ? narrDur + 1.5 : 0) });
+      parts.push({ type: 'q', idx: i, img: s.img || null, ai: !!(s.img && s.ai), narr: s.narr || null, Q, A, tA, dur: Math.max(5.5, read, narrDur ? narrDur + 1.5 : 0) });
     });
     const B = fit(END_TEXT, 500, F, W - 200, 12, [58, 54, 50]);
     parts.push({ type: 'end1', T: fit(END_TITLE, 900, FC, 760, 2, [130, 116]), B, dur: 1.3 + B.count * 0.2 + 3.2 });
@@ -252,7 +251,9 @@
 
     frame(ctx, pl, 0);
     const stream = canvas.captureStream(30); dest.stream.getAudioTracks().forEach(tr => stream.addTrack(tr));
-    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 2500000, audioBitsPerSecond: 128000 }), chunks = [];
+    // סרטון ארוך (עם הרבה קריינות) נשמר באיכות מעט נמוכה יותר, כדי שיהיה קטן מספיק לשליחה למורה (עד 32 מ"ב)
+    const bits = Math.round(Math.max(400000, Math.min(2500000, 26 * 8 * 1048576 / pl.total - 128000)));
+    const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bits, audioBitsPerSecond: 128000 }), chunks = [];
     rec.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     let lock = null; try { lock = await navigator.wakeLock.request('screen'); } catch { }
     return new Promise((ok, bad) => {
