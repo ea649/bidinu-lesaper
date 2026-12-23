@@ -58,7 +58,7 @@ function topBar(active) {
   const link = (h, t) => `<a href="${h}" class="${active === h ? 'on' : ''}">${t}</a>`;
   return `<header class="topbar"><span class="bh">ב"ה</span>
     <a href="#"><img class="logo" src="assets/img/logo.png" alt="בידינו לספר - מנהיגים יוצאים לאור"></a>
-    <nav>${link('#', 'דף הבית')}${link('#gallery', 'הגלריה')}<a href="studio/">הסטודיו</a></nav>
+    <nav>${link('#', 'דף הבית')}${link('#gallery', 'הגלריה')}</nav>
     <img class="shalhavot" src="assets/img/shalhavot.png" alt="שלהבות חב&quot;ד"></header>`;
 }
 
@@ -83,12 +83,6 @@ function home() {
   <div class="wrap">
     <h2 class="h-purple center" style="margin:8px 0 12px">"חיילי האור יוצאים לראיין"</h2>
     <div class="player" id="player"></div>
-    <div class="spacer"></div>
-    <div class="card center">
-      <h2 class="h-purple">ועכשיו הופכים את הסיפור לסרטון!</h2>
-      <p style="margin:6px 0 14px">ב"סטודיו בידינו לספר" הסיפורים המרתקים הופכים לסרטוני אנימציה מרהיבים - בכיתה, יחד עם המורה.</p>
-      <a class="btn pink" href="studio/">כניסה עם קוד הכיתה</a>
-    </div>
   </div>`;
   $('player').innerHTML = B.sampleVideo
     ? `<video controls playsinline src="${esc(B.sampleVideo)}"></video>`
@@ -96,28 +90,30 @@ function home() {
 }
 
 /* ---------- הגלריה: פתוחה לכולם, ומוצג בה רק שם הסניף ---------- */
-let all = null, G = null;   // הרשימה המעורבבת נשמרת בזמן הביקור, כדי שמעבר בין סניפים יהיה מיידי
+let all = null, shownBranches = [], G = null;   // הרשימה המעורבבת נשמרת בזמן הביקור, כדי שמעבר בין סניפים יהיה מיידי
 async function gallery(slug) {
   const branch = (B.branches.find(b => b[1] === slug) || [''])[0], PAGE = 24;
   if (!$('list') || !G) {
     app.innerHTML = topBar('#gallery') + `<div class="wrap wide">
       <div class="title-bar">הסיפורים כבר כאן</div>
       <p style="margin-top:14px;font-size:21px;color:var(--purple);font-weight:500">כל אחד מהאנשים כאן לקח אחריות כשהיה צריך. הילדים שלנו שאלו, הקשיבו, וכתבו את הסיפור שלהם - ועכשיו הוא בידיים שלכם.</p>
-      <nav class="branches" id="fb" aria-label="סניפים"><a class="chip" href="#gallery" data-b="">כל הסניפים</a>${B.branches.map(b => `<a class="chip" href="#gallery/${b[1]}" data-b="${b[1]}">${esc(b[0])}</a>`).join('')}</nav>
+      <nav class="branches" id="fb" aria-label="סניפים"></nav>
       <div class="ghead hidden" id="ghead"><h2 class="h-purple" id="gtitle"></h2><button class="btn small ghost" id="glink" type="button">העתקת הקישור לגלריה של הסניף</button></div>
       <div id="list"><p class="center muted">טוענים את הסיפורים…</p></div>
       <div class="btn-row hidden" id="morebox" style="margin-top:20px"><button class="btn ghost" id="more" type="button">עוד סיפורים</button></div></div>`;
     G = true;
   }
-  [...$('fb').children].forEach(a => a.classList.toggle('on', a.dataset.b === (branch ? slug : '')));
   if (!all) {
     try {
-      const items = (await B.call('gallery')).items;
+      const r = await B.call('gallery'), items = r.items; shownBranches = r.branches || [];
       for (let i = items.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [items[i], items[j]] = [items[j], items[i]]; }   // מעורבבים
       all = items;
     } catch { if ($('list')) $('list').innerHTML = '<p class="err">לא הצלחנו לטעון את הסיפורים. נסו לרענן את הדף.</p>'; return; }
     return route();   // אולי בינתיים עברו לסניף אחר
   }
+  // רק סניפים שיש להם כיתות ד' ומעלה (מגיע מהשרת, לפי רשימת המחנכות)
+  const bs = B.branches.filter(b => shownBranches.includes(b[0]));
+  $('fb').innerHTML = bs.length ? [['כל הסניפים', '']].concat(bs).map(b => `<a class="chip${b[1] === (branch ? slug : '') ? ' on' : ''}" href="#gallery${b[1] ? '/' + b[1] : ''}">${esc(b[0])}</a>`).join('') : '';
   const list = all.filter(s => !branch || s.school === branch); let shown = 0;
   $('ghead').classList.toggle('hidden', !branch);
   if (branch) {
